@@ -1,4 +1,4 @@
-# Enduro 2027
+# MX Training Calender
 
 Säsongsplanering för enduro: tävlingskalender, träningspass och uppföljning av träningstimmar för 2027.
 
