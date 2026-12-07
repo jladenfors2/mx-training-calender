@@ -70,6 +70,11 @@ label.chk input{width:auto;margin:0}
 .cm{grid-column:1/-1;padding:14px 10px 6px;font-weight:650;font-size:15px;text-transform:capitalize;border-bottom:1px solid var(--line);background:var(--surface2)}
 .wn,.wh{font-size:12px;color:var(--text2);padding:6px;border-bottom:1px solid var(--line)}
 .wh{text-align:right;white-space:nowrap}.wh b{color:var(--text)}.wh.empty{color:var(--line)}
+body.public nav,body.public #syncstatus,body.public .adminonly{display:none!important}
+body:not(.public) .publiconly{display:none!important}
+body.public .day{cursor:default}body.public .day:hover{background:none}body.public .day.we:hover{background:var(--we)}
+body.public .chip.t{cursor:default}
+section>.toolbar>a{color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.5);font-size:13px}
 .day{min-height:62px;padding:4px 5px;border-bottom:1px solid var(--line);border-left:1px solid var(--grid);cursor:pointer;display:flex;flex-direction:column;gap:3px}
 .day:hover{background:var(--surface2)}
 .day.we{background:var(--we)}
@@ -163,7 +168,8 @@ dialog h2{margin-bottom:14px}
   </nav>
   <span class="sp"></span>
   <span id="syncstatus" class="legend"></span>
-  <form method="post" action="/logout" style="margin:0"><button class="ghost">Logga ut</button></form>
+  <form method="post" action="/logout" style="margin:0" class="adminonly"><button class="ghost">Logga ut</button></form>
+  <a href="/login" class="btn publiconly" style="text-decoration:none">Logga in</a>
 </header>
 
 <main>
@@ -188,11 +194,12 @@ dialog h2{margin-bottom:14px}
     <div class="toolbar">
       <div><h2>Kalender 2027</h2></div>
       <span class="sp"></span>
+      <a href="/kalender" target="_blank" class="adminonly">Publik kalender ↗</a>
       <label class="chk" style="margin:0"><input type="checkbox" id="onlyWe"> Visa bara helger</label>
     </div>
     <div class="toolbar">
       <div class="legend" id="callegend"></div><span class="sp"></span>
-      <span class="legend">Klicka på en dag för att lägga till. Kolumnen Träning = genomfört/planerat.</span>
+      <span class="legend"><span class="adminonly">Klicka på en dag för att lägga till. </span>Kolumnen Träning = genomfört/planerat.</span>
     </div>
     <div class="calwrap"><div class="cal" id="cal"></div></div>
   </section>
@@ -259,7 +266,12 @@ dialog h2{margin-bottom:14px}
 <div id="tip"></div>
 
 <script>
-const YEAR = 2027, KEY = 'enduro-plan-2027', UIKEY = 'enduro-ui-2027';
+// /kalender är publik och skrivskyddad: bara kalendern, utan anteckningar.
+const PUBLIC = location.pathname.replace(/\/+$/, '') === '/kalender';
+if(PUBLIC) document.body.classList.add('public');
+const YEAR = 2027,
+  KEY = PUBLIC ? 'enduro-public-2027' : 'enduro-plan-2027',
+  UIKEY = PUBLIC ? 'enduro-public-ui-2027' : 'enduro-ui-2027';
 const CT = {
   SM:    {label:'SM-deltävling', cls:'t-sm'},
   Lokal: {label:'Lokal tävling', cls:'t-lokal'},
@@ -306,6 +318,7 @@ function cache(){
 function setStatus(t){ $('#syncstatus').textContent = t; }
 
 function save(){
+  if(PUBLIC){ localStorage.setItem(UIKEY, JSON.stringify(S.ui)); render(); return; }
   render();
   const plan = JSON.stringify(planOf(S));
   if(plan !== save.last){ save.last = plan; dirty = true; schedulePush(); }
@@ -349,11 +362,11 @@ function apply(d){
 async function pull(){
   if(dirty || pushing) return;
   try{
-    const r = await fetch('/api/plan', {cache:'no-store'});
+    const r = await fetch(PUBLIC ? '/api/public/plan' : '/api/plan', {cache:'no-store'});
     if(r.status === 401){ location.href = '/login'; return; }
     const d = await r.json();
     if(dirty || pushing) return;
-    if(!d.plan && (S.comps.length || S.trainings.length)){ version = d.version || 0; dirty = true; schedulePush(0); return; }
+    if(!PUBLIC && !d.plan && (S.comps.length || S.trainings.length)){ version = d.version || 0; dirty = true; schedulePush(0); return; }
     if(d.version !== version || !d.plan) apply(d);
     else setStatus('Sparat');
   }catch(e){ setStatus('Offline, visar senast sparade kopia'); }
@@ -516,8 +529,16 @@ function trainFormHTML(t, isNew, withSeg){
   ${series.length>1 ? `<p class="legend">Ingår i en serie med ${series.length} pass. <button type="button" class="ghost danger" data-act="delseries">Ta bort detta och kommande ej genomförda (${open})</button></p>` : ''}
   ${btns(isNew)}</form>`;
 }
+function showComp(c){
+  dlg.innerHTML = `<form method="dialog"><h2>${esc(c.name)}</h2>
+    <p><span class="tag ${CT[c.type]?.cls}"><i></i>${CT[c.type]?.label||''}</span> <span class="badge ${c.status==='Anmäld'?'anm':''}">${esc(c.status)}</span></p>
+    <p>${dayName(c.date)} ${dateRange(c)} · vecka ${weekOf(c.date)}${c.place?` · ${esc(c.place)}`:''}</p>
+    <div class="btns"><span class="sp"></span><button class="primary">Stäng</button></div></form>`;
+  dlg.showModal();
+}
 function editComp(id){
   const c = S.comps.find(x => x.id===id); if(!c) return;
+  if(PUBLIC) return showComp(c);
   showForm(compFormHTML(c,false), o => Object.assign(c, cleanComp(o)), () => S.comps = S.comps.filter(x => x !== c));
 }
 function cleanComp(o){
@@ -525,12 +546,13 @@ function cleanComp(o){
 }
 function cleanTrain(o){ return {date:o.date, type:o.type, hours:+o.hours||0, done:!!o.done, note:o.note.trim()}; }
 function editTrain(id){
-  const t = S.trainings.find(x => x.id===id); if(!t) return;
+  const t = S.trainings.find(x => x.id===id); if(!t || PUBLIC) return;
   showForm(trainFormHTML(t,false), o => Object.assign(t, cleanTrain(o)), () => S.trainings = S.trainings.filter(x => x !== t), {
     delseries(){ if(confirm('Ta bort detta pass och alla kommande ej genomförda pass i serien?')){ S.trainings = S.trainings.filter(x => !(x.seriesId===t.seriesId && !x.done && x.date >= t.date)); dlg.close(); save(); } }
   });
 }
 function openAdd(date, kind){
+  if(PUBLIC) return;
   kind ||= ([0,6].includes(parse(date).getDay()) ? 'c' : 't');
   const extra = { kc(){ openAdd(date,'c'); }, kt(){ openAdd(date,'t'); } };
   if(kind === 'c') showForm(compFormHTML({date, type:'Lokal', status:'Planerad'}, true, true), o => S.comps.push({id:uid(), ...cleanComp(o)}), null, extra);
@@ -762,6 +784,7 @@ $('#wipe').onclick = () => {
 /* ---------- render ---------- */
 const BG = {oversikt:0, kalender:3, tavlingar:1, traning:2, installningar:0};
 function render(){
+  if(PUBLIC) S.ui.view = 'kalender';
   document.querySelectorAll('#bg div').forEach((d,i) => d.classList.toggle('on', i===(BG[S.ui.view] ?? 0)));
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.view===S.ui.view));
   document.querySelectorAll('main>section').forEach(s => s.classList.toggle('on', s.id==='v-'+S.ui.view));

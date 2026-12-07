@@ -175,8 +175,39 @@ app.post("/logout", (_req, res) => {
   res.redirect("/login");
 });
 
-app.get(["/", "/index.html"], requireAdminPage, (_req, res) => {
+app.get(["/", "/index.html"], (req, res) => {
+  // Den som inte är inloggad hamnar på den publika kalendern.
+  if (!isAuthed(req)) return res.redirect("/kalender");
   res.sendFile(path.join(PUBLIC_DIR, "index.html"));
+});
+
+// Publik, skrivskyddad kalender. Samma sida, men klienten visar bara
+// kalendervyn och hämtar data från /api/public/plan.
+app.get(["/kalender", "/kalender/"], (_req, res) => {
+  res.sendFile(path.join(PUBLIC_DIR, "index.html"));
+});
+
+const HIDDEN_STATUSES = new Set(["Idé", "Struken"]);
+
+// Bara det kalendern behöver. Anteckningar, resultat och idéer stannar bakom inloggningen.
+function publicPlan(store) {
+  const plan = store.plan || { comps: [], trainings: [] };
+  return {
+    version: store.version,
+    updatedAt: store.updatedAt,
+    plan: {
+      comps: (plan.comps || [])
+        .filter((c) => !HIDDEN_STATUSES.has(c.status))
+        .map(({ id, name, type, status, date, end, place }) => ({ id, name, type, status, date, end, place })),
+      trainings: (plan.trainings || []).map(({ id, date, type, hours, done }) => ({ id, date, type, hours, done })),
+      settings: {},
+    },
+  };
+}
+
+app.get("/api/public/plan", async (_req, res) => {
+  res.set("Cache-Control", "no-store");
+  res.json(publicPlan(await readStore()));
 });
 
 app.get("/api/plan", requireAdminApi, async (_req, res) => {
