@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Enduro 2027 · Logga in</title>
+<style>
+:root{color-scheme:light;--bg:#f4f4f1;--surface:#fff;--text:#191919;--text2:#666;--line:#e2e2dc;--accent:#257de0;--red:#c4352f}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#121212;--surface:#1c1c1c;--text:#efefef;--text2:#9c9c9c;--line:#333;--accent:#338ced;--red:#eb6263}}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);display:grid;place-items:center;min-height:100vh;padding:20px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:24px;width:min(380px,100%)}
+h1{font-size:20px;margin:0 0 4px}
+p{color:var(--text2);margin:0 0 18px}
+label{display:block;font-size:12px;color:var(--text2);margin-bottom:12px}
+input{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:9px 10px;width:100%;margin-top:3px}
+button{font:inherit;width:100%;padding:10px;border-radius:8px;border:0;background:var(--accent);color:#fff;cursor:pointer;margin-top:4px}
+.error{color:var(--red)}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<form class="card" method="post" action="/login">
+  <h1>Enduro 2027</h1>
+  <p>Logga in för att se och ändra säsongsplanen.</p>
+  <p id="login-error" class="error hidden">Fel användarnamn eller lösenord.</p>
+  <input type="hidden" name="next" id="next-field" value="/">
+  <label>Användarnamn<input name="username" type="text" autocomplete="username" required></label>
+  <label>Lösenord<input name="password" type="password" autocomplete="current-password" required></label>
+  <button type="submit">Logga in</button>
+</form>
+<script>
+  const params = new URLSearchParams(location.search);
+  if (params.get("error")) document.querySelector("#login-error").classList.remove("hidden");
+  const next = params.get("next");
+  if (next && next.startsWith("/") && !next.startsWith("//")) document.querySelector("#next-field").value = next;
+</script>
+</body>
+</html>

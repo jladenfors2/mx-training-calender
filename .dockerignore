@@ -1,0 +1,7 @@
+node_modules
+.env
+data/plan.json
+data/plan.json.tmp
+data/backups
+.git
+*.log

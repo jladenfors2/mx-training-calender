@@ -1,0 +1,203 @@
+import express from "express";
+import { createHmac, randomBytes, timingSafeEqual } from "crypto";
+import fs from "fs/promises";
+import { existsSync, mkdirSync, readFileSync } from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
+
+function loadEnvFile() {
+  const envPath = path.join(path.dirname(fileURLToPath(import.meta.url)), ".env");
+  if (!existsSync(envPath)) return;
+  for (const line of readFileSync(envPath, "utf8").split("\n")) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    const eq = trimmed.indexOf("=");
+    if (eq === -1) continue;
+    const key = trimmed.slice(0, eq).trim();
+    const value = trimmed.slice(eq + 1).trim();
+    if (key && value && process.env[key] === undefined) process.env[key] = value;
+  }
+}
+
+loadEnvFile();
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, "data");
+const DATA_FILE = path.join(DATA_DIR, "plan.json");
+const BACKUP_DIR = path.join(DATA_DIR, "backups");
+const PUBLIC_DIR = path.join(__dirname, "public");
+const PORT = Number(process.env.PORT) || 3000;
+const ADMIN_USER = process.env.ADMIN_USER || "";
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "";
+const SESSION_SECRET = process.env.SESSION_SECRET || randomBytes(32).toString("hex");
+const COOKIE = "enduro_admin";
+
+if (!existsSync(DATA_DIR)) mkdirSync(DATA_DIR, { recursive: true });
+if (!existsSync(BACKUP_DIR)) mkdirSync(BACKUP_DIR, { recursive: true });
+
+/* ---------- lagring: en JSON-fil, skrivs atomärt och i kö ---------- */
+
+const EMPTY = { version: 0, updatedAt: null, plan: null };
+
+async function readStore() {
+  try {
+    const parsed = JSON.parse(await fs.readFile(DATA_FILE, "utf8"));
+    return { ...EMPTY, ...parsed };
+  } catch (err) {
+    if (err.code === "ENOENT") return { ...EMPTY };
+    throw err;
+  }
+}
+
+async function writeStore(store) {
+  const tmp = `${DATA_FILE}.tmp`;
+  await fs.writeFile(tmp, JSON.stringify(store, null, 2));
+  await fs.rename(tmp, DATA_FILE);
+  // En kopia per dag, så att det går att gå tillbaka om något blir fel.
+  const day = new Date().toISOString().slice(0, 10);
+  await fs.writeFile(path.join(BACKUP_DIR, `plan-${day}.json`), JSON.stringify(store, null, 2));
+}
+
+let storeQueue = Promise.resolve();
+
+function updateStore(mutator) {
+  const run = storeQueue.then(async () => {
+    const store = await readStore();
+    const result = mutator(store);
+    await writeStore(store);
+    return result;
+  });
+  storeQueue = run.catch(() => {});
+  return run;
+}
+
+function cleanPlan(plan) {
+  if (!plan || !Array.isArray(plan.comps) || !Array.isArray(plan.trainings)) return null;
+  const settings = plan.settings && typeof plan.settings === "object" ? plan.settings : {};
+  return { comps: plan.comps, trainings: plan.trainings, settings };
+}
+
+/* ---------- inloggning ---------- */
+
+function parseCookies(req) {
+  const out = {};
+  for (const part of (req.headers.cookie || "").split(";")) {
+    const eq = part.indexOf("=");
+    if (eq === -1) continue;
+    out[part.slice(0, eq).trim()] = decodeURIComponent(part.slice(eq + 1).trim());
+  }
+  return out;
+}
+
+function safeEqual(a, b) {
+  const left = Buffer.from(String(a));
+  const right = Buffer.from(String(b));
+  if (!left.length || !right.length || left.length !== right.length) return false;
+  return timingSafeEqual(left, right);
+}
+
+function sessionToken() {
+  const payload = "ok";
+  const sig = createHmac("sha256", SESSION_SECRET).update(payload).digest("hex");
+  return `${payload}.${sig}`;
+}
+
+function isAuthed(req) {
+  const [payload, sig] = (parseCookies(req)[COOKIE] || "").split(".");
+  if (payload !== "ok" || !sig) return false;
+  const expected = createHmac("sha256", SESSION_SECRET).update(payload).digest("hex");
+  return safeEqual(sig, expected);
+}
+
+function cookieHeader(clear = false) {
+  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
+  if (clear) return `${COOKIE}=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0${secure}`;
+  return `${COOKIE}=${encodeURIComponent(sessionToken())}; HttpOnly; Path=/; SameSite=Lax; Max-Age=7776000${secure}`;
+}
+
+function safeNext(value) {
+  const next = String(value || "/");
+  return next.startsWith("/") && !next.startsWith("//") ? next : "/";
+}
+
+function requireAdminPage(req, res, next) {
+  if (isAuthed(req)) return next();
+  res.redirect(`/login?next=${encodeURIComponent(req.originalUrl || "/")}`);
+}
+
+function requireAdminApi(req, res, next) {
+  if (isAuthed(req)) return next();
+  res.status(401).json({ error: "Login required." });
+}
+
+/* ---------- app ---------- */
+
+const app = express();
+app.use(express.json({ limit: "5mb" }));
+app.use(express.urlencoded({ extended: false }));
+
+app.get("/login", (req, res) => {
+  if (isAuthed(req)) return res.redirect(safeNext(req.query.next));
+  res.sendFile(path.join(PUBLIC_DIR, "login.html"));
+});
+
+app.post("/login", (req, res) => {
+  const user = String(req.body?.username || "").trim();
+  const pass = String(req.body?.password || "").trim();
+  if (!ADMIN_USER || !ADMIN_PASSWORD || !safeEqual(user, ADMIN_USER.trim()) || !safeEqual(pass, ADMIN_PASSWORD.trim())) {
+    return res.redirect("/login?error=1");
+  }
+  res.setHeader("Set-Cookie", cookieHeader());
+  res.redirect(safeNext(req.body?.next));
+});
+
+app.post("/logout", (_req, res) => {
+  res.setHeader("Set-Cookie", cookieHeader(true));
+  res.redirect("/login");
+});
+
+app.get(["/", "/index.html"], requireAdminPage, (_req, res) => {
+  res.sendFile(path.join(PUBLIC_DIR, "index.html"));
+});
+
+app.get("/api/plan", requireAdminApi, async (_req, res) => {
+  res.json(await readStore());
+});
+
+// Klienten skickar med versionen den utgick från. Har planen ändrats från
+// en annan enhet sedan dess svarar vi 409 med den senaste versionen.
+app.put("/api/plan", requireAdminApi, async (req, res) => {
+  const plan = cleanPlan(req.body?.plan);
+  if (!plan) return res.status(400).json({ error: "Invalid plan." });
+  const baseVersion = Number(req.body?.version);
+  try {
+    const saved = await updateStore((store) => {
+      if (baseVersion !== store.version) {
+        const error = new Error("conflict");
+        error.store = { ...store };
+        throw error;
+      }
+      store.plan = plan;
+      store.version += 1;
+      store.updatedAt = new Date().toISOString();
+      return { version: store.version, updatedAt: store.updatedAt };
+    });
+    res.json(saved);
+  } catch (error) {
+    if (error.message === "conflict") return res.status(409).json(error.store);
+    console.error(error);
+    res.status(500).json({ error: "Could not save the plan." });
+  }
+});
+
+app.use(express.static(PUBLIC_DIR, { index: false }));
+
+app.use((err, _req, res, _next) => {
+  console.error(err);
+  res.status(500).json({ error: "Something went wrong." });
+});
+
+app.listen(PORT, () => {
+  if (!ADMIN_USER || !ADMIN_PASSWORD) console.warn("ADMIN_USER och ADMIN_PASSWORD saknas, ingen kan logga in.");
+  console.log(`Enduro plan running at http://localhost:${PORT}`);
+});

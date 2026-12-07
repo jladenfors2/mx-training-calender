@@ -1,0 +1,33 @@
+# Enduro 2027
+
+Säsongsplanering för enduro: tävlingskalender, träningspass och uppföljning av träningstimmar för 2027.
+
+## Vad finns
+
+- **Översikt & tid:** planerade och genomförda träningstimmar per månad, jämfört med ett veckomål.
+- **Kalender:** hela året vecka för vecka, med helger och röda dagar markerade. Klicka på en dag för att lägga till tävling eller pass.
+- **Tävlingar:** SM-deltävlingar, lokala tävlingar, klassikerlopp, andra tävlingar och läger, med status (Idé, Planerad, Anmäld, Genomförd, Struken). Varnar när två tävlingar hamnar samma vecka.
+- **Träningspass:** återkommande pass (t.ex. tisdag och torsdag kväll plus lördag) som kan hoppa över tävlingsdagar. Bocka av pass för pass eller en hel vecka.
+
+Sidan är skyddad med användarnamn och lösenord.
+
+## Lagring
+
+Planen sparas på servern i `DATA_DIR/plan.json` (standard `data/`), och en kopia per dag läggs i `DATA_DIR/backups/`. Webbläsaren har en lokal kopia så att sidan visas direkt, och ändringar syns på alla enheter där man är inloggad. Ändras planen från två enheter samtidigt vinner den som sparade först, och den andra får ladda om.
+
+Under Inställningar finns export och import av JSON, t.ex. för att flytta in data från en tidigare version.
+
+## Köra lokalt
+
+Kopiera `.env.example` till `.env` och fyll i `ADMIN_USER`, `ADMIN_PASSWORD` och `SESSION_SECRET`. Lösenordet ska inte ligga i git.
+
+```bash
+npm install
+npm start
+```
+
+Öppna [http://localhost:3000](http://localhost:3000).
+
+## Railway
+
+Bygger med `Dockerfile` enligt `railway.json`. Sätt `ADMIN_USER`, `ADMIN_PASSWORD` och `SESSION_SECRET` som hemliga miljövariabler. Lägg till en volym, t.ex. monterad på `/data`, och sätt `DATA_DIR=/data`, annars försvinner planen vid varje ny deploy.
