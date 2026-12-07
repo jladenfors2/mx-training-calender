@@ -141,10 +141,29 @@ app.get("/login", (req, res) => {
   res.sendFile(path.join(PUBLIC_DIR, "login.html"));
 });
 
+// Samma tolerans som birthday: Mac/iPhone gör gärna om "..." till "…" och
+// raka citattecken till typografiska när värden skrivs in i Railway.
+function normalizeCredential(value) {
+  let out = String(value || "")
+    .trim()
+    .replaceAll("\u2026", "...")
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201C\u201D]/g, '"');
+  if (out.length >= 2 && (out[0] === '"' || out[0] === "'") && out.at(-1) === out[0]) out = out.slice(1, -1);
+  return out;
+}
+
 app.post("/login", (req, res) => {
-  const user = String(req.body?.username || "").trim();
-  const pass = String(req.body?.password || "").trim();
-  if (!ADMIN_USER || !ADMIN_PASSWORD || !safeEqual(user, ADMIN_USER.trim()) || !safeEqual(pass, ADMIN_PASSWORD.trim())) {
+  const user = normalizeCredential(req.body?.username);
+  const pass = normalizeCredential(req.body?.password);
+  const expectedUser = normalizeCredential(ADMIN_USER);
+  const expectedPass = normalizeCredential(ADMIN_PASSWORD);
+  if (!expectedUser || !expectedPass) {
+    console.warn("Inloggning misslyckades: ADMIN_USER eller ADMIN_PASSWORD är inte satt.");
+    return res.redirect("/login?error=1");
+  }
+  if (!safeEqual(user.toLowerCase(), expectedUser.toLowerCase()) || !safeEqual(pass, expectedPass)) {
+    console.warn("Inloggning misslyckades: fel användarnamn eller lösenord.");
     return res.redirect("/login?error=1");
   }
   res.setHeader("Set-Cookie", cookieHeader());
@@ -198,6 +217,6 @@ app.use((err, _req, res, _next) => {
 });
 
 app.listen(PORT, () => {
-  if (!ADMIN_USER || !ADMIN_PASSWORD) console.warn("ADMIN_USER och ADMIN_PASSWORD saknas, ingen kan logga in.");
+  console.log(`ADMIN_USER ${ADMIN_USER ? "satt" : "SAKNAS"}, ADMIN_PASSWORD ${ADMIN_PASSWORD ? "satt" : "SAKNAS"}, SESSION_SECRET ${process.env.SESSION_SECRET ? "satt" : "saknas (alla loggas ut vid omstart)"}, DATA_DIR ${DATA_DIR}`);
   console.log(`Enduro plan running at http://localhost:${PORT}`);
 });
