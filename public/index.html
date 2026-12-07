@@ -21,7 +21,15 @@
 }}
 *{box-sizing:border-box}
 body{margin:0;font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text)}
-header{position:sticky;top:0;z-index:20;background:var(--surface);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:16px;padding:10px 20px;flex-wrap:wrap}
+#bg{position:fixed;inset:0;z-index:-1;background:#111}
+#bg div{position:absolute;inset:0;background-size:cover;background-position:center 40%;opacity:0;transition:opacity .8s ease}
+#bg div.on{opacity:1}
+#bg::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(12,12,12,.35) 0,rgba(12,12,12,.62) 320px,rgba(12,12,12,.78) 100%)}
+/* text som ligger direkt på fotot, utanför kort */
+section>h2,section>.sub,section>.toolbar h2,section>.toolbar>.legend,section>.toolbar>.chk,section>.toolbar>label.chk{color:#f4f4f4;text-shadow:0 1px 3px rgba(0,0,0,.5)}
+section>.sub,section>.toolbar>.legend{color:rgba(255,255,255,.82)}
+section>.toolbar>.legend b{color:#fff!important}
+header{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--surface) 82%,transparent);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:16px;padding:10px 20px;flex-wrap:wrap}
 header h1{font-size:18px;margin:0;font-weight:650}
 nav{display:flex;gap:4px;flex-wrap:wrap}
 nav button{border:0;background:none;padding:7px 12px;border-radius:8px;font:inherit;color:var(--text2);cursor:pointer}
@@ -143,6 +151,7 @@ dialog h2{margin-bottom:14px}
 </style>
 </head>
 <body>
+<div id="bg" aria-hidden="true"><div style="background-image:url(/img/bg1.jpg)"></div><div style="background-image:url(/img/bg2.jpg)"></div><div style="background-image:url(/img/bg3.jpg)"></div><div style="background-image:url(/img/bg4.jpg)"></div></div>
 <header>
   <h1>Enduro 2027</h1>
   <nav>
@@ -751,7 +760,9 @@ $('#wipe').onclick = () => {
 };
 
 /* ---------- render ---------- */
+const BG = {oversikt:0, kalender:3, tavlingar:1, traning:2, installningar:0};
 function render(){
+  document.querySelectorAll('#bg div').forEach((d,i) => d.classList.toggle('on', i===(BG[S.ui.view] ?? 0)));
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.view===S.ui.view));
   document.querySelectorAll('main>section').forEach(s => s.classList.toggle('on', s.id==='v-'+S.ui.view));
   const v = S.ui.view;
