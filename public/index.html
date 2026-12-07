@@ -173,6 +173,7 @@ dialog h2{margin-bottom:14px}
 </header>
 
 <main>
+  <div id="storagewarn" class="card" style="display:none;border-color:var(--red);color:var(--red)"><b>Planen sparas inte permanent.</b> Servern skriver till en mapp som inte ligger på en Railway-volym, så allt försvinner vid nästa deploy. Lägg till en volym på tjänsten och sätt <code>DATA_DIR</code> till volymens sökväg, t.ex. <code>/data</code>.</div>
   <section id="v-oversikt">
     <h2>Översikt 2027</h2>
     <p class="sub">Planerad och genomförd träningstid, jämfört med veckomålet.</p>
@@ -352,6 +353,7 @@ async function push(){
   }finally{ pushing = false; }
 }
 function apply(d){
+  if(d.storage) $('#storagewarn').style.display = d.storage.persistent ? 'none' : 'block';
   version = d.version || 0;
   S = fromPlan(d.plan, S.ui);
   save.last = JSON.stringify(planOf(S));
@@ -367,6 +369,7 @@ async function pull(){
     const d = await r.json();
     if(dirty || pushing) return;
     if(!PUBLIC && !d.plan && (S.comps.length || S.trainings.length)){ version = d.version || 0; dirty = true; schedulePush(0); return; }
+    if(d.storage) $('#storagewarn').style.display = d.storage.persistent ? 'none' : 'block';
     if(d.version !== version || !d.plan) apply(d);
     else setStatus('Sparat');
   }catch(e){ setStatus('Offline, visar senast sparade kopia'); }
@@ -472,7 +475,13 @@ function renderCal(){
 $('#onlyWe').onchange = e => { S.ui.onlyWeekend = e.target.checked; save(); };
 $('#cal').addEventListener('click', ev => {
   if(ev.target.closest('[data-c],[data-t]')) return;
-  const d = ev.target.closest('.day'); if(d) openAdd(d.dataset.date);
+  const d = ev.target.closest('.day'); if(!d) return;
+  if(PUBLIC){
+    dlg.innerHTML = `<form method="dialog"><h2>Kalendern är skrivskyddad</h2><p class="sub" style="color:var(--text2)">Logga in för att lägga till eller ändra tävlingar och träningspass.</p>
+      <div class="btns"><span class="sp"></span><button>Stäng</button><a class="btn" style="background:var(--accent);border-color:var(--accent);color:#fff;text-decoration:none" href="/login">Logga in</a></div></form>`;
+    dlg.showModal(); return;
+  }
+  openAdd(d.dataset.date);
 });
 
 /* ---------- dialoger ---------- */

@@ -22,7 +22,12 @@ function loadEnvFile() {
 loadEnvFile();
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, "data");
+// På Railway sätts RAILWAY_VOLUME_MOUNT_PATH när en volym är kopplad. Utan volym
+// ligger filen i containern och försvinner vid varje deploy.
+const ON_RAILWAY = Boolean(process.env.RAILWAY_ENVIRONMENT || process.env.RAILWAY_ENVIRONMENT_NAME || process.env.RAILWAY_PROJECT_ID);
+const VOLUME_PATH = process.env.RAILWAY_VOLUME_MOUNT_PATH || "";
+const DATA_DIR = process.env.DATA_DIR || VOLUME_PATH || path.join(__dirname, "data");
+const PERSISTENT = !ON_RAILWAY || Boolean(VOLUME_PATH && path.resolve(DATA_DIR).startsWith(path.resolve(VOLUME_PATH)));
 const DATA_FILE = path.join(DATA_DIR, "plan.json");
 const BACKUP_DIR = path.join(DATA_DIR, "backups");
 const PUBLIC_DIR = path.join(__dirname, "public");
@@ -211,7 +216,7 @@ app.get("/api/public/plan", async (_req, res) => {
 });
 
 app.get("/api/plan", requireAdminApi, async (_req, res) => {
-  res.json(await readStore());
+  res.json({ ...(await readStore()), storage: { persistent: PERSISTENT, dataDir: DATA_DIR } });
 });
 
 // Klienten skickar med versionen den utgick från. Har planen ändrats från
@@ -249,5 +254,6 @@ app.use((err, _req, res, _next) => {
 
 app.listen(PORT, () => {
   console.log(`ADMIN_USER ${ADMIN_USER ? "satt" : "SAKNAS"}, ADMIN_PASSWORD ${ADMIN_PASSWORD ? "satt" : "SAKNAS"}, SESSION_SECRET ${process.env.SESSION_SECRET ? "satt" : "saknas (alla loggas ut vid omstart)"}, DATA_DIR ${DATA_DIR}`);
+  if (!PERSISTENT) console.warn(`VARNING: ${DATA_DIR} ligger inte på en Railway-volym. Planen försvinner vid nästa deploy.`);
   console.log(`Enduro plan running at http://localhost:${PORT}`);
 });

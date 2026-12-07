@@ -30,4 +30,4 @@ npm start
 
 ## Railway
 
-Bygger med `Dockerfile` enligt `railway.json`. Sätt `ADMIN_USER`, `ADMIN_PASSWORD` och `SESSION_SECRET` som hemliga miljövariabler. Lägg till en volym, t.ex. monterad på `/data`, och sätt `DATA_DIR=/data`, annars försvinner planen vid varje ny deploy.
+Bygger med `Dockerfile` enligt `railway.json`. Sätt `ADMIN_USER`, `ADMIN_PASSWORD` och `SESSION_SECRET` som hemliga miljövariabler. Lägg till en volym, t.ex. monterad på `/data`, annars försvinner planen vid varje ny deploy. Servern använder volymen automatiskt (via `RAILWAY_VOLUME_MOUNT_PATH`), och `DATA_DIR` behöver bara sättas om du vill peka någon annanstans. Saknas volym visar sidan en röd varning och loggen säger det vid start.
