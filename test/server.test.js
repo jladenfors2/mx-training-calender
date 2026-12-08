@@ -206,3 +206,12 @@ test("svaren har grundläggande säkerhetshuvuden", async () => {
   assert.equal(res.headers.get("x-frame-options"), "DENY");
   assert.equal(res.headers.get("x-powered-by"), null);
 });
+
+test("the translations script is public, so the login page and public calendar can use it", async () => {
+  const res = await req("/i18n.js");
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get("content-type"), /javascript/);
+  const body = await res.text();
+  assert.match(body, /window\.I18N/);
+  assert.match(body, /en:\s*\{/);
+});

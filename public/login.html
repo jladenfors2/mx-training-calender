@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="sv">
+<html lang="sv" data-i18n-title="title.login">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -18,19 +18,25 @@ input{font:inherit;color:var(--text);background:var(--surface);border:1px solid 
 button{font:inherit;width:100%;padding:10px;border-radius:8px;border:0;background:var(--accent);color:#fff;cursor:pointer;margin-top:4px}
 .error{color:var(--red)}
 .hidden{display:none}
+.langrow{display:flex;justify-content:flex-end;margin:-8px -8px 4px 0}
+.langrow select{width:auto;margin:0;padding:4px 6px;font-size:12px}
 </style>
 </head>
 <body>
 <form class="card" method="post" action="/login">
+  <div class="langrow"><select class="langsel" data-i18n-attr="aria-label:lang.label" aria-label="Språk"></select></div>
   <h1>Enduro 2027</h1>
-  <p>Logga in för att se och ändra säsongsplanen.</p>
-  <p id="login-error" class="error hidden">Fel användarnamn eller lösenord.</p>
+  <p data-i18n="login.intro">Logga in för att se och ändra säsongsplanen.</p>
+  <p id="login-error" class="error hidden" data-i18n="login.error">Fel användarnamn eller lösenord.</p>
   <input type="hidden" name="next" id="next-field" value="/">
-  <label>Användarnamn<input name="username" type="text" autocomplete="username" required></label>
-  <label>Lösenord<input name="password" type="password" autocomplete="current-password" required></label>
-  <button type="submit">Logga in</button>
+  <label><span data-i18n="login.username">Användarnamn</span><input name="username" type="text" autocomplete="username" required></label>
+  <label><span data-i18n="login.password">Lösenord</span><input name="password" type="password" autocomplete="current-password" required></label>
+  <button type="submit" data-i18n="login">Logga in</button>
 </form>
+<script src="/i18n.js"></script>
 <script>
+  I18N.initPickers();
+  I18N.apply();
   const params = new URLSearchParams(location.search);
   if (params.get("error")) document.querySelector("#login-error").classList.remove("hidden");
   const next = params.get("next");
