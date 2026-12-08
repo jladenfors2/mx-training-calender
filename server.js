@@ -1,9 +1,9 @@
 import express from "express";
 import { createHmac, randomBytes, timingSafeEqual } from "crypto";
-import fs from "fs/promises";
-import { existsSync, mkdirSync, readFileSync } from "fs";
+import { existsSync, readFileSync } from "fs";
 import path from "path";
-import { fileURLToPath } from "url";
+import { fileURLToPath, pathToFileURL } from "url";
+import { createStore } from "./store.js";
 
 function loadEnvFile() {
   const envPath = path.join(path.dirname(fileURLToPath(import.meta.url)), ".env");
@@ -22,14 +22,18 @@ function loadEnvFile() {
 loadEnvFile();
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+function isInside(dir, root) {
+  const rel = path.relative(path.resolve(root), path.resolve(dir));
+  return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
+}
+
 // På Railway sätts RAILWAY_VOLUME_MOUNT_PATH när en volym är kopplad. Utan volym
 // ligger filen i containern och försvinner vid varje deploy.
 const ON_RAILWAY = Boolean(process.env.RAILWAY_ENVIRONMENT || process.env.RAILWAY_ENVIRONMENT_NAME || process.env.RAILWAY_PROJECT_ID);
 const VOLUME_PATH = process.env.RAILWAY_VOLUME_MOUNT_PATH || "";
 const DATA_DIR = process.env.DATA_DIR || VOLUME_PATH || path.join(__dirname, "data");
-const PERSISTENT = !ON_RAILWAY || Boolean(VOLUME_PATH && path.resolve(DATA_DIR).startsWith(path.resolve(VOLUME_PATH)));
-const DATA_FILE = path.join(DATA_DIR, "plan.json");
-const BACKUP_DIR = path.join(DATA_DIR, "backups");
+const PERSISTENT = !ON_RAILWAY || Boolean(VOLUME_PATH && isInside(DATA_DIR, VOLUME_PATH));
 const PUBLIC_DIR = path.join(__dirname, "public");
 const PORT = Number(process.env.PORT) || 3000;
 const ADMIN_USER = process.env.ADMIN_USER || "";
@@ -37,44 +41,7 @@ const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "";
 const SESSION_SECRET = process.env.SESSION_SECRET || randomBytes(32).toString("hex");
 const COOKIE = "enduro_admin";
 
-if (!existsSync(DATA_DIR)) mkdirSync(DATA_DIR, { recursive: true });
-if (!existsSync(BACKUP_DIR)) mkdirSync(BACKUP_DIR, { recursive: true });
-
-/* ---------- lagring: en JSON-fil, skrivs atomärt och i kö ---------- */
-
-const EMPTY = { version: 0, updatedAt: null, plan: null };
-
-async function readStore() {
-  try {
-    const parsed = JSON.parse(await fs.readFile(DATA_FILE, "utf8"));
-    return { ...EMPTY, ...parsed };
-  } catch (err) {
-    if (err.code === "ENOENT") return { ...EMPTY };
-    throw err;
-  }
-}
-
-async function writeStore(store) {
-  const tmp = `${DATA_FILE}.tmp`;
-  await fs.writeFile(tmp, JSON.stringify(store, null, 2));
-  await fs.rename(tmp, DATA_FILE);
-  // En kopia per dag, så att det går att gå tillbaka om något blir fel.
-  const day = new Date().toISOString().slice(0, 10);
-  await fs.writeFile(path.join(BACKUP_DIR, `plan-${day}.json`), JSON.stringify(store, null, 2));
-}
-
-let storeQueue = Promise.resolve();
-
-function updateStore(mutator) {
-  const run = storeQueue.then(async () => {
-    const store = await readStore();
-    const result = mutator(store);
-    await writeStore(store);
-    return result;
-  });
-  storeQueue = run.catch(() => {});
-  return run;
-}
+const planStore = createStore(DATA_DIR);
 
 function cleanPlan(plan) {
   if (!plan || !Array.isArray(plan.comps) || !Array.isArray(plan.trainings)) return null;
@@ -138,6 +105,15 @@ function requireAdminApi(req, res, next) {
 /* ---------- app ---------- */
 
 const app = express();
+app.disable("x-powered-by");
+app.use((_req, res, next) => {
+  res.set({
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "same-origin",
+  });
+  next();
+});
 app.use(express.json({ limit: "5mb" }));
 app.use(express.urlencoded({ extended: false }));
 
@@ -192,19 +168,31 @@ app.get(["/kalender", "/kalender/"], (_req, res) => {
   res.sendFile(path.join(PUBLIC_DIR, "index.html"));
 });
 
-const HIDDEN_STATUSES = new Set(["Idé", "Struken"]);
+const isObject = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
+const text = (value) => (typeof value === "string" ? value : typeof value === "number" ? String(value) : "");
 
-// Bara det kalendern behöver. Anteckningar, resultat och idéer stannar bakom inloggningen.
+// Den publika kalendern är en katalog över vilka tävlingar som finns: alla
+// tävlingar, men bara namn, typ, datum och plats. Status (om jag deltar),
+// anteckningar, körtider, träningspass och inställningar hör till den
+// privata träningskalendern och stannar bakom inloggningen.
 function publicPlan(store) {
-  const plan = store.plan || { comps: [], trainings: [] };
+  const plan = isObject(store.plan) ? store.plan : {};
+  const comps = Array.isArray(plan.comps) ? plan.comps : [];
   return {
-    version: store.version,
-    updatedAt: store.updatedAt,
+    version: Number(store.version) || 0,
+    updatedAt: store.updatedAt || null,
     plan: {
-      comps: (plan.comps || [])
-        .filter((c) => !HIDDEN_STATUSES.has(c.status))
-        .map(({ id, name, type, status, date, end, place }) => ({ id, name, type, status, date, end, place })),
-      trainings: (plan.trainings || []).map(({ id, date, type, hours, done }) => ({ id, date, type, hours, done })),
+      comps: comps
+        .filter(isObject)
+        .map((c) => ({
+          id: text(c.id),
+          name: text(c.name),
+          type: text(c.type),
+          date: text(c.date),
+          end: text(c.end),
+          place: text(c.place),
+        })),
+      trainings: [],
       settings: {},
     },
   };
@@ -212,11 +200,11 @@ function publicPlan(store) {
 
 app.get("/api/public/plan", async (_req, res) => {
   res.set("Cache-Control", "no-store");
-  res.json(publicPlan(await readStore()));
+  res.json(publicPlan(await planStore.read()));
 });
 
 app.get("/api/plan", requireAdminApi, async (_req, res) => {
-  res.json({ ...(await readStore()), storage: { persistent: PERSISTENT, dataDir: DATA_DIR } });
+  res.json({ ...(await planStore.read()), storage: { persistent: PERSISTENT, dataDir: DATA_DIR } });
 });
 
 // Klienten skickar med versionen den utgick från. Har planen ändrats från
@@ -226,7 +214,7 @@ app.put("/api/plan", requireAdminApi, async (req, res) => {
   if (!plan) return res.status(400).json({ error: "Invalid plan." });
   const baseVersion = Number(req.body?.version);
   try {
-    const saved = await updateStore((store) => {
+    const saved = await planStore.update((store) => {
       if (baseVersion !== store.version) {
         const error = new Error("conflict");
         error.store = { ...store };
@@ -245,15 +233,31 @@ app.put("/api/plan", requireAdminApi, async (req, res) => {
   }
 });
 
-app.use(express.static(PUBLIC_DIR, { index: false }));
+// Bara bilderna serveras som statiska filer. index.html och login.html går
+// alltid via routerna ovan, så att inloggningskontrollen inte kan kringgås
+// med t.ex. /%69ndex.html.
+app.use("/img", express.static(path.join(PUBLIC_DIR, "img"), { index: false }));
 
 app.use((err, _req, res, _next) => {
   console.error(err);
   res.status(500).json({ error: "Something went wrong." });
 });
 
-app.listen(PORT, () => {
-  console.log(`ADMIN_USER ${ADMIN_USER ? "satt" : "SAKNAS"}, ADMIN_PASSWORD ${ADMIN_PASSWORD ? "satt" : "SAKNAS"}, SESSION_SECRET ${process.env.SESSION_SECRET ? "satt" : "saknas (alla loggas ut vid omstart)"}, DATA_DIR ${DATA_DIR}`);
+export { app, publicPlan };
+
+const isMain = process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
+if (isMain) app.listen(PORT, async () => {
+  console.log(`ADMIN_USER ${ADMIN_USER ? "satt" : "SAKNAS"}, ADMIN_PASSWORD ${ADMIN_PASSWORD ? "satt" : "SAKNAS"}, SESSION_SECRET ${process.env.SESSION_SECRET ? "satt" : "saknas (alla loggas ut vid omstart)"}`);
+  console.log(`Lagring: DATA_DIR ${DATA_DIR}, volym ${VOLUME_PATH || "ingen"}, plan i ${planStore.dataFile}, kopior i ${planStore.backupDir}`);
   if (!PERSISTENT) console.warn(`VARNING: ${DATA_DIR} ligger inte på en Railway-volym. Planen försvinner vid nästa deploy.`);
+  try {
+    const current = await planStore.read();
+    const p = current.plan;
+    console.log(p
+      ? `Plan laddad: version ${current.version}, sparad ${current.updatedAt}, ${p.comps.length} tävlingar, ${p.trainings.length} pass.`
+      : "Ingen sparad plan ännu.");
+  } catch (err) {
+    console.error(`Kunde inte läsa planen vid start: ${err.message}`);
+  }
   console.log(`Enduro plan running at http://localhost:${PORT}`);
 });
