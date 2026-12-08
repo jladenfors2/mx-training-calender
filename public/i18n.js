@@ -89,7 +89,7 @@
       'comps.title': 'Tävlingar & event',
       'comps.onlyMine': 'Bara de jag deltar i',
       'comps.add': '+ Ny tävling / event',
-      'comps.sub': 'Alla tävlingar här syns i den publika kalendern. Bocka i <b>Deltar</b> för dem du ska köra, så hamnar de i din träningskalender (status Planerad, Anmäld eller Genomförd).',
+      'comps.sub': 'Tävlingarna här är gemensamma för alla och syns i den publika kalendern, utom de som är märkta "bara du". Bocka i <b>Deltar</b> för dem du ska köra, så hamnar de i din träningskalender (status Planerad, Anmäld eller Genomförd).',
       'comps.allTypes': 'Alla typer',
       'comps.raceDays': 'Tävlingsdagar, de jag deltar i',
       'comps.registered': '{n} anmälda',
@@ -141,7 +141,7 @@
       'set.wipe': 'Rensa all data',
       'set.confirmImport': 'Ersätta nuvarande data med {comps} tävlingar och {trainings} pass från filen?',
       'set.importFailed': 'Kunde inte läsa filen.',
-      'set.confirmWipe': 'Ta bort alla tävlingar och träningspass? Exportera gärna en backup först.',
+      'set.confirmWipe': 'Ta bort alla dina träningspass, egna tävlingar, statusar och anteckningar? Tävlingarna i den gemensamma kalendern finns kvar. Exportera gärna en backup först.',
 
       'dlg.comp': 'Tävling / event',
       'dlg.training': 'Träningspass',
@@ -217,7 +217,17 @@
       'login.intro': 'Logga in för att se och ändra säsongsplanen.',
       'login.error': 'Fel användarnamn eller lösenord.',
       'login.username': 'Användarnamn',
-      'login.password': 'Lösenord'
+      'login.password': 'Lösenord',
+      'login.google': 'Logga in med Google',
+      'login.or': 'eller med användarnamn och lösenord',
+      'login.errorGoogle': 'Inloggningen med Google misslyckades. Försök igen.',
+      'login.errorDenied': 'Det Google-kontot har inte tillgång. Be administratören lägga till din e-postadress.',
+      'login.none': 'Ingen inloggning är inställd ännu. Se README för hur Google-inloggning sätts upp.',
+      'user.admin': 'admin',
+      'comps.private': 'bara du',
+      'dlg.sharedLocked': 'Tävlingen finns i den gemensamma kalendern, så bara en administratör kan ändra namn, typ, datum och plats. Status, körtid och anteckning är dina egna.',
+      'dlg.sharedAdmin': 'Namn, typ, datum och plats syns för alla i den gemensamma kalendern. Status, körtid och anteckning är dina egna.',
+      'dlg.privateComp': 'Tävlingen syns bara för dig, inte i den gemensamma kalendern.'
     },
 
     en: {
@@ -300,7 +310,7 @@
       'comps.title': 'Competitions & events',
       'comps.onlyMine': 'Only the ones I’m in',
       'comps.add': '+ New competition / event',
-      'comps.sub': 'All competitions here are shown in the public calendar. Tick <b>Taking part</b> for the ones you will ride, and they appear in your training calendar (status Planned, Registered or Completed).',
+      'comps.sub': 'The competitions here are shared by everyone and shown in the public calendar, except those marked "only you". Tick <b>Taking part</b> for the ones you will ride, and they appear in your training calendar (status Planned, Registered or Completed).',
       'comps.allTypes': 'All types',
       'comps.raceDays': 'Race days, the ones I’m in',
       'comps.registered': '{n} registered',
@@ -352,7 +362,7 @@
       'set.wipe': 'Delete all data',
       'set.confirmImport': 'Replace the current data with {comps} competitions and {trainings} sessions from the file?',
       'set.importFailed': 'Could not read the file.',
-      'set.confirmWipe': 'Delete all competitions and training sessions? Consider exporting a backup first.',
+      'set.confirmWipe': 'Delete all your training sessions, your own competitions, statuses and notes? Competitions in the shared calendar stay. Consider exporting a backup first.',
 
       'dlg.comp': 'Competition / event',
       'dlg.training': 'Training session',
@@ -428,7 +438,17 @@
       'login.intro': 'Log in to view and edit the season plan.',
       'login.error': 'Wrong username or password.',
       'login.username': 'Username',
-      'login.password': 'Password'
+      'login.password': 'Password',
+      'login.google': 'Sign in with Google',
+      'login.or': 'or with username and password',
+      'login.errorGoogle': 'Signing in with Google failed. Please try again.',
+      'login.errorDenied': 'That Google account does not have access. Ask the admin to add your email address.',
+      'login.none': 'No login method is set up yet. See the README for how to set up Google sign-in.',
+      'user.admin': 'admin',
+      'comps.private': 'only you',
+      'dlg.sharedLocked': 'This competition is in the shared calendar, so only an admin can change its name, type, dates and place. Status, riding time and note are your own.',
+      'dlg.sharedAdmin': 'Name, type, dates and place are shown to everyone in the shared calendar. Status, riding time and note are your own.',
+      'dlg.privateComp': 'Only you can see this competition; it is not in the shared calendar.'
     }
   };
 

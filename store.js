@@ -26,15 +26,17 @@ async function writeAtomic(file, data) {
   }
 }
 
-export function createStore(dataDir, { log = console } = {}) {
-  const dataFile = path.join(dataDir, "plan.json");
+// `name` picks the file: <name>.json with daily copies in backups/<name>-<day>.json.
+export function createStore(dataDir, { log = console, name = "plan" } = {}) {
+  const dataFile = path.join(dataDir, `${name}.json`);
   const backupDir = path.join(dataDir, "backups");
+  const backupPattern = new RegExp(`^${name}-\\d{4}-\\d{2}-\\d{2}\\.json$`);
   mkdirSync(backupDir, { recursive: true });
   accessSync(dataDir, constants.W_OK);
 
   async function latestBackup() {
     const files = (await fs.readdir(backupDir).catch(() => []))
-      .filter((f) => /^plan-\d{4}-\d{2}-\d{2}\.json$/.test(f))
+      .filter((f) => backupPattern.test(f))
       .sort()
       .reverse();
     for (const f of files) {
@@ -60,7 +62,7 @@ export function createStore(dataDir, { log = console } = {}) {
       // låta alla anrop misslyckas. Nästa sparning skriver en hel fil igen.
       const backup = await latestBackup();
       if (!backup) throw err;
-      log.error(`plan.json gick inte att läsa (${err.message}). Använder backups/${backup.file}.`);
+      log.error(`${name}.json gick inte att läsa (${err.message}). Använder backups/${backup.file}.`);
       return { ...EMPTY, ...backup.store };
     }
   }
@@ -70,7 +72,7 @@ export function createStore(dataDir, { log = console } = {}) {
     await writeAtomic(dataFile, json);
     // En kopia per dag, så att det går att gå tillbaka om något blir fel.
     const day = new Date().toISOString().slice(0, 10);
-    await writeAtomic(path.join(backupDir, `plan-${day}.json`), json);
+    await writeAtomic(path.join(backupDir, `${name}-${day}.json`), json);
   }
 
   let queue = Promise.resolve();
@@ -80,7 +82,7 @@ export function createStore(dataDir, { log = console } = {}) {
   function update(mutator) {
     const run = queue.then(async () => {
       const store = await read();
-      const result = mutator(store);
+      const result = await mutator(store);
       await write(store);
       return result;
     });
@@ -88,5 +90,9 @@ export function createStore(dataDir, { log = console } = {}) {
     return run;
   }
 
-  return { dataDir, dataFile, backupDir, read, update };
+    async function exists() {
+    return fs.access(dataFile).then(() => true, () => false);
+  }
+
+  return { dataDir, dataFile, backupDir, read, update, exists };
 }

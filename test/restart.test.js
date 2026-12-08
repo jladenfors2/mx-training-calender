@@ -65,20 +65,20 @@ test("bokningar, pass och inställningar finns kvar efter omstart på volymen", 
     const put = await fetch(`${first.url}/api/plan`, {
       method: "PUT",
       headers: { "Content-Type": "application/json", cookie },
-      body: JSON.stringify({ version: 0, plan }),
+      body: JSON.stringify({ version: "0.0", plan }),
     });
     assert.equal(put.status, 200);
-    assert.equal((await put.json()).version, 1);
+    assert.equal((await put.json()).version, "1.1");
   } finally {
     await first.stop();
   }
 
   const second = await startServer(env);
   try {
-    assert.match(second.output(), /Plan laddad: version 1/);
+    assert.match(second.output(), /Katalog laddad: version 1, 1 tävlingar\. 1 användare\./);
     const cookie = await login(second.url);
     const got = await (await fetch(`${second.url}/api/plan`, { headers: { cookie } })).json();
-    assert.equal(got.version, 1);
+    assert.equal(got.version, "1.1");
     assert.deepEqual(got.plan, plan);
     assert.deepEqual(got.storage, { persistent: true, dataDir: volume });
   } finally {

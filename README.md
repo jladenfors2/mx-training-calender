@@ -10,7 +10,26 @@ Säsongsplanering för enduro: tävlingskalender, träningspass och uppföljning
 - **Tävlingar:** SM-deltävlingar, lokala tävlingar, klassikerlopp, andra tävlingar och läger, med status (Idé, Planerad, Anmäld, Genomförd, Struken). Varnar när två tävlingar hamnar samma vecka.
 - **Träningspass:** återkommande pass (t.ex. tisdag och torsdag kväll plus lördag) som kan hoppa över tävlingsdagar. Bocka av pass för pass eller en hel vecka.
 
-Sidan är skyddad med användarnamn och lösenord, utom kalendern: den finns publikt och skrivskyddad på `/kalender`, och den som inte är inloggad hamnar där. Den publika kalendern är en tävlingskalender: den visar alla tävlingar och event (namn, typ, datum och plats) så att andra ser vad som finns. Den visar inte om du deltar, och inga träningspass, anteckningar, körtider eller inställningar. Allt som ändrar planen kräver inloggning.
+## Användare
+
+Flera personer kan använda sidan, var och en med sitt eget Google-konto (eller, för ägaren, användarnamn och lösenord).
+
+- **Gemensamt:** tävlingskatalogen, alltså vilka tävlingar som finns (namn, typ, datum och plats). Den visas publikt och skrivskyddat på `/kalender`, och den som inte är inloggad hamnar där.
+- **Eget för varje användare:** om du deltar och med vilken status, körtid och anteckning per tävling, alla träningspass, inställningar (veckomål, träningstyper) och egna tävlingar som bara du ser (märkta *bara du*). Inget av det syns för andra användare eller i den publika kalendern.
+- **Admin:** bara administratörer ändrar katalogen. Deras nya tävlingar läggs i den gemensamma kalendern, och ändringar och borttagningar gäller alla. Andra användare kan inte ändra namn, typ, datum eller plats på gemensamma tävlingar, och deras nya tävlingar blir privata. Administratörer är ägarkontot (se nedan) och alla e-postadresser i `ADMIN_EMAIL`.
+
+### Ägarkontot och planen från före fleranvändarstödet
+
+Planen som fanns innan (i `plan.json`) flyttas vid första starten till ägarkontot: tävlingarna blir den gemensamma katalogen, och status, körtider, anteckningar, pass och inställningar blir ägarens egna. Ingenting försvinner, och `plan.json` lämnas orörd som en extra kopia.
+
+Ägarkontot nås på två sätt:
+
+- med `ADMIN_USER` och `ADMIN_PASSWORD` som tidigare, och
+- med Google: den första inloggningen med den **första** adressen i `ADMIN_EMAIL` kopplas till ägarkontot.
+
+Sätt alltså `ADMIN_EMAIL` till din egen Gmail-adress innan du loggar in med Google första gången. (Gjorde du det i efterhand flyttas inloggningen ändå till ägarkontot nästa gång du loggar in.)
+
+Vem som får logga in styrs av `ALLOWED_EMAILS`. Lämna den tom så kan alla med ett Google-konto skapa ett eget konto.
 
 ## Lagring
 
@@ -20,7 +39,9 @@ Under Inställningar finns export och import av JSON, t.ex. för att flytta in d
 
 ## Köra lokalt
 
-Kopiera `.env.example` till `.env` och fyll i `ADMIN_USER`, `ADMIN_PASSWORD` och `SESSION_SECRET`. Lösenordet ska inte ligga i git.
+Kopiera `.env.example` till `.env` och fyll i `SESSION_SECRET` och antingen `ADMIN_USER`/`ADMIN_PASSWORD` eller Google-variablerna (se nedan). Lösenord och hemligheter ska inte ligga i git.
+
+För Google-inloggning lokalt: lägg även till `http://localhost:3000/auth/google/callback` som godkänd omdirigerings-URI på OAuth-klienten.
 
 ```bash
 npm install
@@ -58,30 +79,59 @@ Utan volym skrivs planen till containerns disk och försvinner vid varje ny depl
 
 Om volymen saknas, eller om `DATA_DIR` pekar utanför volymen, visar sidan en röd varning och loggen skriver `VARNING: ... ligger inte på en Railway-volym` vid start.
 
-### 4. Miljövariabler
+### 4. Google-inloggning
+
+Görs en gång i [Google Cloud Console](https://console.cloud.google.com/). Det kostar inget.
+
+1. Välj eller skapa ett projekt (t.ex. *Enduro 2027*) i projektväljaren högst upp.
+2. Öppna **Google Auth Platform** (sök på "Google Auth Platform" eller gå till **APIs & Services → OAuth consent screen**). Klicka **Get started** om det är första gången:
+   - **App information:** appnamn (det användarna ser, t.ex. *Enduro 2027*) och din e-post som supportadress.
+   - **Audience:** välj **External**.
+   - **Contact information:** din e-post. Godkänn villkoren och klicka **Create**.
+3. Under **Audience**: appen startar i läget *Testing*, där bara adresser du lägger till under **Test users** kan logga in (högst 100). Vill du att vem som helst med ett Google-konto ska kunna logga in, klicka **Publish app**. Appen frågar bara efter namn och e-post (`openid email profile`), så ingen granskning från Google behövs.
+4. Under **Clients**, klicka **Create client**:
+   - **Application type:** *Web application*, namn t.ex. *Railway*.
+   - **Authorized redirect URIs:** lägg till `https://<din-domän>/auth/google/callback`, alltså adressen från *2. Publik adress*, t.ex. `https://enduro.up.railway.app/auth/google/callback`. Har du en egen domän, lägg till den också. Lägg gärna till `http://localhost:3000/auth/google/callback` för att testa lokalt.
+   - Klicka **Create**. Kopiera **Client ID** och **Client secret** direkt; hemligheten visas bara den här gången (annars skapar du en ny under klienten).
+5. I Railway, under tjänstens **Variables**, sätt `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` och `ADMIN_EMAIL` (din egen Google-adress) och deploya.
+6. Öppna `/login`. Knappen **Logga in med Google** syns nu. Vid start skriver loggen `Inloggning: Google på`.
+
+Omdirigerings-URI:n byggs av adressen sidan nås på (Railway skickar med `https`). Om Google svarar `redirect_uri_mismatch` stämmer adressen inte exakt med den du lagt in i steg 4; sätt då `GOOGLE_REDIRECT_URI` till exakt samma adress som i Google.
+
+### 5. Miljövariabler
 
 Sätts under tjänstens **Variables**.
 
 | Variabel | Krävs | Beskrivning |
 | --- | --- | --- |
-| `ADMIN_USER` | Ja | Användarnamn för inloggning. |
-| `ADMIN_PASSWORD` | Ja | Lösenord för inloggning. Ska bara finnas i Railway, aldrig i git. |
-| `SESSION_SECRET` | Ja | Lång slumpsträng som signerar inloggningskakan, t.ex. från `openssl rand -hex 32`. Saknas den skapas en ny vid varje start och alla loggas ut. |
+| `GOOGLE_CLIENT_ID` | För Google | OAuth-klientens Client ID (se *Google-inloggning*). |
+| `GOOGLE_CLIENT_SECRET` | För Google | OAuth-klientens Client secret. Ska bara finnas i Railway, aldrig i git. |
+| `ADMIN_EMAIL` | Rekommenderas | Kommaseparerade Google-adresser som är administratörer och får ändra den gemensamma tävlingskatalogen. Den första adressen tar över planen från före fleranvändarstödet. |
+| `ALLOWED_EMAILS` | Nej | Begränsa vem som får logga in med Google: kommaseparerade adresser och/eller domäner som `@klubben.se`. Tom = alla med ett Google-konto. Administratörer släpps alltid in. |
+| `GOOGLE_REDIRECT_URI` | Nej | Sätt bara om Google klagar på `redirect_uri_mismatch`, t.ex. `https://enduro.up.railway.app/auth/google/callback`. |
+| `ADMIN_USER` | Nej | Användarnamn för ägarkontots lösenordsinloggning. Lämna tom (tillsammans med `ADMIN_PASSWORD`) för att bara använda Google. |
+| `ADMIN_PASSWORD` | Nej | Lösenord för ägarkontot. Ska bara finnas i Railway, aldrig i git. |
+| `SESSION_SECRET` | Ja | Lång slumpsträng som signerar inloggningskakorna, t.ex. från `openssl rand -hex 32`. Saknas den skapas en ny vid varje start och alla loggas ut. |
 | `DATA_DIR` | Nej | Var planen sparas. Lämna tom så används volymen (`RAILWAY_VOLUME_MOUNT_PATH`). Sätt bara om du vill använda en undermapp, t.ex. `/data/mx`. |
 | `RAILWAY_VOLUME_MOUNT_PATH` | Nej | Sätts av Railway när en volym är kopplad. Sätt den inte själv. |
 
 Ordningen är: `DATA_DIR` om den är satt, annars volymens sökväg, annars `data/` i appmappen. Vid start loggar servern vilka variabler som är satta och vilken `DATA_DIR` som används, så det går att kontrollera i **Deploy Logs**.
 
-### 5. Var datan ligger
+### 6. Var datan ligger
 
 Med en volym på `/data` och tom `DATA_DIR`:
 
-- `/data/plan.json` är den aktuella planen. Den skrivs först till `plan.json.tmp` och byts sedan ut, så en krasch mitt i en sparning förstör inte filen.
-- `/data/backups/plan-ÅÅÅÅ-MM-DD.json` är en kopia per dag. Varje sparning skriver över dagens kopia, så den innehåller dagens senaste läge. Gamla kopior rensas inte automatiskt.
+- `/data/catalogue.json` är den gemensamma tävlingskatalogen.
+- `/data/users.json` är användarkontona (Google-id, e-post, namn).
+- `/data/users/<id>/plan.json` är en användares egen plan: deltagande och anteckningar per tävling, egna tävlingar, pass och inställningar. Ägarkontot har id `owner`.
+- `/data/plan.json` är planen från före fleranvändarstödet. Den läses bara vid flytten till ägarkontot och skrivs aldrig mer.
+- Varje fil skrivs först till en temporär fil och byts sedan ut, så en krasch mitt i en sparning förstör inte filen. Bredvid varje fil finns `backups/<namn>-ÅÅÅÅ-MM-DD.json`, en kopia per dag med dagens senaste läge. Gamla kopior rensas inte automatiskt.
+
+För att ta bort en användare, ta bort raden i `users.json` och mappen `users/<id>/`.
 
 För att komma åt filerna, kör `railway ssh` med [Railway CLI](https://docs.railway.com/guides/cli) och titta i `/data`. Enklast för en egen backup är annars **Inställningar → Exportera** i appen, och **Importera fil** på samma ställe läser in en kopia igen.
 
-Vid start loggar servern också vilken plan som laddades (version, antal tävlingar och pass), så det syns direkt i Railway-loggen att planen finns kvar efter en deploy. Skulle `plan.json` ändå gå sönder används senaste dagskopian i `backups/`.
+Vid start loggar servern också katalogens version, antal tävlingar och antal användare, så det syns direkt i Railway-loggen att datan finns kvar efter en deploy. Skulle en fil ändå gå sönder används senaste dagskopian i `backups/`.
 
 ## Tester
 
@@ -89,4 +139,4 @@ Vid start loggar servern också vilken plan som laddades (version, antal tävlin
 npm test
 ```
 
-Testerna kontrollerar att planen sparas och läses rätt, och startar om servern mot samma mapp för att se att alla ändringar finns kvar.
+Testerna kontrollerar att planen sparas och läses rätt, att den gamla planen flyttas till ägarkontot utan förlust, att användare inte ser varandras data, att bara administratörer ändrar katalogen och att Google-inloggningen kräver rätt state. De startar också om servern mot samma mapp för att se att alla ändringar finns kvar. Google ersätts av en låtsasleverantör i testerna, så de behöver inget nätverk.

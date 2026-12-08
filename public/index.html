@@ -176,6 +176,7 @@ dialog h2{margin-bottom:14px}
   <span class="sp"></span>
   <span id="syncstatus" class="legend"></span>
   <select class="langsel" style="width:auto" data-i18n-attr="aria-label:lang.label" aria-label="Språk"></select>
+  <span id="whoami" class="legend adminonly"></span>
   <form method="post" action="/logout" style="margin:0" class="adminonly"><button class="ghost" data-i18n="logout">Logga ut</button></form>
   <a href="/login" class="btn publiconly" style="text-decoration:none" data-i18n="login">Logga in</a>
 </header>
@@ -290,9 +291,12 @@ dialog h2{margin-bottom:14px}
 <script>
 // /kalender är publik och skrivskyddad: bara kalendern, utan anteckningar.
 const PUBLIC = location.pathname.replace(/\/+$/, '') === '/kalender';
+// The logged-in user ({id, name, email, admin}), put in the page by the server.
+let ME = PUBLIC ? null : (window.ME || null);
 if(PUBLIC) document.body.classList.add('public');
 const YEAR = 2027,
-  KEY = PUBLIC ? 'enduro-public-2027' : 'enduro-plan-2027',
+  // The local copy is per user, so two people on one device never see each other's plan.
+  KEY = PUBLIC ? 'enduro-public-2027' : 'enduro-plan-2027:' + (window.ME?.id || ''),
   UIKEY = PUBLIC ? 'enduro-public-ui-2027' : 'enduro-ui-2027';
 const t = I18N.t;
 // Competition type keys and statuses are stored in plan.json with their
@@ -379,7 +383,10 @@ async function push(){
       return;
     }
     if(!r.ok) throw new Error(r.status);
-    version = (await r.json()).version;
+    const d = await r.json();
+    version = d.version;
+    // The server sends the whole plan back when the shared catalogue changed meanwhile.
+    if(d.plan && !dirty){ apply(d); return; }
     cache();
     setStatus(t(dirty ? 'sync.saving' : 'sync.saved'));
   }catch(e){
@@ -388,7 +395,13 @@ async function push(){
     schedulePush(5000);
   }finally{ pushing = false; }
 }
+function showMe(){
+  if(!ME) return;
+  $('#whoami').textContent = (ME.name || ME.email || '') + (ME.admin ? ` (${t('user.admin')})` : '');
+  $('#whoami').title = ME.email || '';
+}
 function apply(d){
+  if(d.me){ ME = d.me; showMe(); }
   if(d.storage) $('#storagewarn').style.display = d.storage.persistent ? 'none' : 'block';
   version = d.version || 0;
   S = fromPlan(d.plan, S.ui);
@@ -573,23 +586,34 @@ const typeOpts = cur => {
 const seg = kind => `<div class="seg"><button type="button" data-act="kc" class="${kind==='c'?'on':''}">${t('dlg.comp')}</button><button type="button" data-act="kt" class="${kind==='t'?'on':''}">${t('dlg.training')}</button></div>`;
 const btns = isNew => `<div class="btns">${isNew?'':`<button type="button" class="danger" data-act="del">${t('dlg.delete')}</button>`}<span class="sp"></span><button type="button" data-act="cancel">${t('dlg.cancel')}</button><button class="primary">${t('dlg.save')}</button></div>`;
 
+// Competitions in the shared catalogue: only admins change name, type, dates
+// and place. Everyone has their own status, riding time and note.
+const shared = c => !c.private;
+const lockedComp = (c, isNew) => !isNew && shared(c) && !ME?.admin;
+function compHint(c, isNew){
+  if(lockedComp(c, isNew)) return t('dlg.sharedLocked');
+  if(ME?.admin && (isNew || shared(c))) return t('dlg.sharedAdmin');
+  return t('dlg.privateComp');
+}
 function compFormHTML(c, isNew, withSeg){
+  const dis = lockedComp(c, isNew) ? 'disabled' : '';
   return `<form>${withSeg?seg('c'):''}<h2>${t(isNew?'dlg.newComp':'dlg.editComp')}</h2>
-  <label>${t('dlg.name')}<input name="name" required value="${esc(c.name)}" placeholder="${esc(t('dlg.namePlaceholder'))}"></label>
+  <p class="legend">${esc(compHint(c, isNew))}</p>
+  <label>${t('dlg.name')}<input name="name" required ${dis} value="${esc(c.name)}" placeholder="${esc(t('dlg.namePlaceholder'))}"></label>
   <div class="row">
-    <label>${t('dlg.type')}<select name="type">${Object.entries(CT).map(([k,v]) => `<option value="${k}" ${c.type===k?'selected':''}>${v.label}</option>`).join('')}</select></label>
+    <label>${t('dlg.type')}<select name="type" ${dis}>${Object.entries(CT).map(([k,v]) => `<option value="${k}" ${c.type===k?'selected':''}>${v.label}</option>`).join('')}</select></label>
     <label>${t('dlg.status')}<select name="status">${stOpts(c.status)}</select></label>
   </div>
   <div class="row">
-    <label>${t('dlg.from')}<input type="date" name="date" required min="${YEAR}-01-01" max="${YEAR}-12-31" value="${c.date||''}"></label>
-    <label>${t('dlg.toMulti')}<input type="date" name="end" min="${YEAR}-01-01" max="${YEAR}-12-31" value="${c.end||''}"></label>
+    <label>${t('dlg.from')}<input type="date" name="date" required ${dis} min="${YEAR}-01-01" max="${YEAR}-12-31" value="${c.date||''}"></label>
+    <label>${t('dlg.toMulti')}<input type="date" name="end" ${dis} min="${YEAR}-01-01" max="${YEAR}-12-31" value="${c.end||''}"></label>
   </div>
   <div class="row">
-    <label>${t('dlg.place')}<input name="place" value="${esc(c.place)}"></label>
+    <label>${t('dlg.place')}<input name="place" ${dis} value="${esc(c.place)}"></label>
     <label>${t('dlg.raceHours')}<input type="number" name="hours" min="0" step="0.5" value="${c.hours??''}"></label>
   </div>
   <label>${t('dlg.noteResult')}<textarea name="note" rows="3">${esc(c.note)}</textarea></label>
-  ${btns(isNew)}</form>`;
+  ${btns(isNew || lockedComp(c, isNew))}</form>`;
 }
 function trainFormHTML(tr, isNew, withSeg){
   const series = tr.seriesId ? S.trainings.filter(x => x.seriesId === tr.seriesId) : [];
@@ -615,11 +639,14 @@ function showComp(c){
 function editComp(id){
   const c = S.comps.find(x => x.id===id); if(!c) return;
   if(PUBLIC) return showComp(c);
-  showForm(compFormHTML(c,false), o => Object.assign(c, cleanComp(o)), () => S.comps = S.comps.filter(x => x !== c));
+  // Disabled fields are not in the form data, so locked ones keep their values.
+  showForm(compFormHTML(c,false), o => Object.assign(c, cleanComp({name:c.name, type:c.type, date:c.date, end:c.end||'', place:c.place||'', ...o})), () => S.comps = S.comps.filter(x => x !== c));
 }
 function cleanComp(o){
   return {name:o.name.trim(), type:o.type, status:o.status, date:o.date, end:o.end && o.end>o.date ? o.end : '', place:o.place.trim(), hours:o.hours===''?'':+o.hours, note:o.note};
 }
+// A shared competition with none of your own data: not taking part, no hours, no note.
+const resetComp = c => ({id:c.id, name:c.name, type:c.type, date:c.date, end:c.end||'', place:c.place||'', status:'Idé', hours:'', note:''});
 function cleanTrain(o){ return {date:o.date, type:o.type, hours:+o.hours||0, done:!!o.done, note:o.note.trim()}; }
 function editTrain(id){
   const tr = S.trainings.find(x => x.id===id); if(!tr || PUBLIC) return;
@@ -631,7 +658,8 @@ function openAdd(date, kind, status = 'Planerad'){
   if(PUBLIC) return;
   kind ||= ([0,6].includes(parse(date).getDay()) ? 'c' : 't');
   const extra = { kc(){ openAdd(date,'c'); }, kt(){ openAdd(date,'t'); } };
-  if(kind === 'c') showForm(compFormHTML({date, type:'Lokal', status}, true, true), o => S.comps.push({id:uid(), ...cleanComp(o)}), null, extra);
+  // Only admins add to the shared catalogue; everyone else's new competitions are private.
+  if(kind === 'c') showForm(compFormHTML({date, type:'Lokal', status, private:!ME?.admin}, true, true), o => S.comps.push({id:uid(), ...cleanComp(o), ...(ME?.admin ? {} : {private:true})}), null, extra);
   else showForm(trainFormHTML({date, type:S.settings.types[0]}, true, true), o => S.trainings.push({id:uid(), ...cleanTrain(o)}), null, extra);
 }
 document.addEventListener('click', ev => {
@@ -678,7 +706,7 @@ function renderComps(){
       <td class="dl"><input type="checkbox" data-deltar="${c.id}" ${deltar(c)?'checked':''} aria-label="${t('comps.colJoin')}" title="${t('comps.colJoin')}"></td>
       <td style="white-space:nowrap">${dayName(c.date)} ${dateRange(c)}${HOL[c.date]?` <span class="warn" style="color:var(--red)">${HOL[c.date]}</span>`:''}</td>
       <td>${weekOf(c.date)}</td>
-      <td><b>${esc(c.name)}</b>${clash && clash.length ? `<div class="warn">${t('comps.sameWeek', {names:esc(clash.join(', '))})}</div>` : ''}${c.note?`<div class="legend">${esc(c.note)}</div>`:''}</td>
+      <td><b>${esc(c.name)}</b>${c.private ? ` <span class="legend">(${t('comps.private')})</span>` : ''}${clash && clash.length ? `<div class="warn">${t('comps.sameWeek', {names:esc(clash.join(', '))})}</div>` : ''}${c.note?`<div class="legend">${esc(c.note)}</div>`:''}</td>
       <td><span class="tag ${CT[c.type]?.cls}"><i></i>${CT[c.type]?.label||''}</span></td>
       <td>${esc(c.place)}</td>
       <td><span class="badge ${c.status==='Anmäld'?'anm':''}">${esc(st(c.status))}</span></td>
@@ -865,13 +893,22 @@ $('#imp').onchange = async e => {
     if(!Array.isArray(src.comps) || !Array.isArray(src.trainings)) throw 0;
     if(!confirm(t('set.confirmImport', {comps:src.comps.length, trainings:src.trainings.length}))) return;
     const p = d.plan || d;
-    S = fromPlan(p, S.ui);
+    // Shared competitions that are not in the file stay, without your own data.
+    const ids = new Set(p.comps.map(c => c?.id));
+    const kept = S.comps.filter(c => shared(c) && !ids.has(c.id)).map(resetComp);
+    // For non-admins, competitions in the file that are not in the shared catalogue become private.
+    const sharedIds = new Set(S.comps.filter(shared).map(c => c.id));
+    const comps = p.comps.map(c => ME?.admin || sharedIds.has(c?.id) ? c : {...c, private:true});
+    S = fromPlan({...p, comps:[...comps, ...kept]}, S.ui);
     save();
   }catch(err){ alert(t('set.importFailed')); }
   e.target.value = '';
 };
 $('#wipe').onclick = () => {
-  if(confirm(t('set.confirmWipe'))){ S = fromPlan(null, S.ui); save(); }
+  if(confirm(t('set.confirmWipe'))){
+    const kept = S.comps.filter(shared).map(resetComp);
+    S = fromPlan({comps:kept}, S.ui); save();
+  }
 };
 
 /* ---------- render ---------- */
@@ -891,8 +928,9 @@ function render(){
 // Switching language re-renders in place, so a pending save is not lost.
 I18N.initPickers();
 I18N.apply();
+showMe();
 I18N.onChange(() => {
-  localize(); renderWeekdays();
+  localize(); renderWeekdays(); showMe();
   ['#recmsg','#setmsg'].forEach(q => $(q).textContent = '');
   if($('#syncstatus').textContent) setStatus(dirty || pushing ? t('sync.saving') : savedText());
   render();
