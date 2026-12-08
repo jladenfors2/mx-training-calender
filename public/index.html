@@ -72,6 +72,9 @@ label.chk input{width:auto;margin:0}
 .wh{text-align:right;white-space:nowrap}.wh b{color:var(--text)}.wh.empty{color:var(--line)}
 body.public nav,body.public #syncstatus,body.public .adminonly{display:none!important}
 body:not(.public) .publiconly{display:none!important}
+body:not(.isadmin) .admin-view{display:none!important}
+.admin-meta{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;font-size:14px;margin-bottom:12px}
+.admin-meta dt{color:var(--text2)}.admin-meta dd{margin:0}
 body.public .day{cursor:default}body.public .day:hover{background:none}body.public .day.we:hover{background:var(--we)}
 body.public .chip.t{cursor:default}
 section>.toolbar.calfilter>button.ghost{color:rgba(255,255,255,.85);text-shadow:0 1px 3px rgba(0,0,0,.5)}
@@ -172,6 +175,7 @@ dialog h2{margin-bottom:14px}
     <button data-view="tavlingar" data-i18n="nav.tavlingar">Tävlingar</button>
     <button data-view="traning" data-i18n="nav.traning">Träningspass</button>
     <button data-view="installningar" data-i18n="nav.installningar">Inställningar</button>
+    <button data-view="admin" class="admin-view" data-i18n="nav.admin">Admin</button>
   </nav>
   <span class="sp"></span>
   <span id="syncstatus" class="legend"></span>
@@ -281,6 +285,13 @@ dialog h2{margin-bottom:14px}
         <p style="margin-top:28px"><button class="danger" id="wipe" data-i18n="set.wipe"></button></p>
       </div>
     </div>
+  </section>
+  <section id="v-admin" class="admin-view">
+    <div class="toolbar"><div><h2 data-i18n="admin.title"></h2></div><span class="sp"></span><button id="adminRefresh" data-i18n="admin.refresh"></button></div>
+    <p class="sub" data-i18n="admin.sub"></p>
+    <div class="kpis" id="adminkpis"></div>
+    <div class="card" style="padding:0 0 4px;overflow-x:auto"><table id="admintable"></table></div>
+    <div id="admindetail"></div>
   </section>
 </main>
 
@@ -396,6 +407,7 @@ async function push(){
   }finally{ pushing = false; }
 }
 function showMe(){
+  document.body.classList.toggle('isadmin', Boolean(ME?.admin));
   if(!ME) return;
   $('#whoami').textContent = (ME.name || ME.email || '') + (ME.admin ? ` (${t('user.admin')})` : '');
   $('#whoami').title = ME.email || '';
@@ -487,7 +499,11 @@ function byDate(){
 }
 
 /* ---------- navigering ---------- */
-document.querySelectorAll('nav button').forEach(b => b.onclick = () => { S.ui.view = b.dataset.view; save(); scrollTo(0,0); });
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
+  // The admin list is fetched fresh each time the admin view is opened.
+  if(b.dataset.view === 'admin' && S.ui.view !== 'admin') ADMIN.users = null;
+  S.ui.view = b.dataset.view; save(); scrollTo(0,0);
+});
 
 /* ---------- kalender ---------- */
 function chip(e){
@@ -911,8 +927,117 @@ $('#wipe').onclick = () => {
   }
 };
 
+/* ---------- admin: users and what they have saved (read-only) ---------- */
+const ADMIN = {users:null, catalogue:null, loading:false, error:'', open:null, detail:null};
+const when = s => s ? new Date(s).toLocaleString(I18N.locale, {dateStyle:'medium', timeStyle:'short'}) : '';
+const whenOr = (s, empty) => s ? `<span title="${esc(s)}">${when(s)}</span>` : `<span class="legend">${empty}</span>`;
+async function loadAdmin(){
+  if(ADMIN.loading) return;
+  ADMIN.loading = true; ADMIN.error = '';
+  try{
+    const r = await fetch('/api/admin/users', {cache:'no-store'});
+    if(!r.ok) throw new Error(r.status);
+    const d = await r.json();
+    ADMIN.users = d.users; ADMIN.catalogue = d.catalogue;
+  }catch(e){ ADMIN.error = t('admin.loadFailed'); ADMIN.users = ADMIN.users || []; }
+  ADMIN.loading = false;
+  if(S.ui.view === 'admin') renderAdmin();
+}
+async function openAdminUser(id){
+  ADMIN.open = id; ADMIN.detail = null; renderAdminDetail();
+  try{
+    const r = await fetch('/api/admin/users/' + encodeURIComponent(id), {cache:'no-store'});
+    if(!r.ok) throw new Error(r.status);
+    const d = await r.json();
+    if(ADMIN.open === id){ ADMIN.detail = d; renderAdminDetail(); }
+  }catch(e){ if(ADMIN.open === id){ ADMIN.detail = {error:true}; renderAdminDetail(); } }
+}
+// Login count. Accounts from before login counting started show "–", and
+// counts that started after the account was made say from when.
+function loginCountText(u){
+  if(u.loginCount == null) return `<span class="legend" title="${esc(t('admin.noHistory'))}">–</span>`;
+  const late = u.countedSince && u.createdAt && new Date(u.countedSince) - new Date(u.createdAt) > 60e3;
+  return late ? `${u.loginCount} <span class="legend">${t('admin.since', {date:esc(when(u.countedSince))})}</span>` : String(u.loginCount);
+}
+const methodText = m => m ? t('admin.method.' + m) : '';
+function userLabel(u){
+  return `<b>${esc(u.name || u.email || u.id)}</b>${u.admin ? ` <span class="badge">${t('user.admin')}</span>` : ''}${u.id === ME?.id ? ` <span class="legend">(${t('admin.you')})</span>` : ''}<div class="legend">${esc(u.name ? u.email : '')}</div>`;
+}
+function renderAdmin(){
+  if(!ME?.admin){ S.ui.view = 'oversikt'; render(); return; }
+  if(!ADMIN.users){ $('#admintable').innerHTML = `<tr><td class="empty-note">${t('admin.loading')}</td></tr>`; loadAdmin(); return; }
+  const users = ADMIN.users.slice().sort((a,b) => String(b.lastSeen||'').localeCompare(String(a.lastSeen||'')));
+  const weekAgo = Date.now() - 7*864e5;
+  $('#adminkpis').innerHTML = [
+    [t('admin.kpiUsers'), users.length],
+    [t('admin.kpiActive'), users.filter(u => u.lastSeen && new Date(u.lastSeen) > weekAgo).length],
+    [t('admin.kpiCatalogue'), ADMIN.catalogue?.comps ?? 0]
+  ].map(([l,v]) => `<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div></div>`).join('');
+  let h = ADMIN.error ? `<tr><td colspan="7" class="warn">${esc(ADMIN.error)}</td></tr>` : '';
+  if(!users.length){ $('#admintable').innerHTML = h + `<tr><td class="empty-note">${t('admin.empty')}</td></tr>`; renderAdminDetail(); return; }
+  h += `<thead><tr><th>${t('admin.colUser')}</th><th>${t('admin.colCreated')}</th><th>${t('admin.colLastLogin')}</th><th>${t('admin.colLastSeen')}</th><th class="num">${t('admin.colLogins')}</th><th class="num">${t('admin.colData')}</th><th>${t('admin.colSaved')}</th></tr></thead><tbody>`;
+  for(const u of users){
+    const d = u.data;
+    h += `<tr data-c="${esc(u.id)}" data-admin-user="${esc(u.id)}">
+      <td>${userLabel(u)}</td>
+      <td style="white-space:nowrap">${whenOr(u.createdAt, t('admin.unknown'))}</td>
+      <td style="white-space:nowrap">${whenOr(u.lastLogin, t('admin.unknown'))}${u.lastLoginMethod ? `<div class="legend">${methodText(u.lastLoginMethod)}</div>` : ''}</td>
+      <td style="white-space:nowrap">${whenOr(u.lastSeen, t('admin.unknown'))}</td>
+      <td class="num">${loginCountText(u)}</td>
+      <td class="num">${t('admin.dataSummary', {comps:d.compsTakingPart, trainings:d.trainings, hours:num(d.trainingHours)})}${d.privateComps ? `<div class="legend">${t('admin.privateComps', {n:d.privateComps})}</div>` : ''}</td>
+      <td style="white-space:nowrap">${whenOr(d.updatedAt, t('admin.nothingSaved'))}</td></tr>`;
+  }
+  $('#admintable').innerHTML = h + '</tbody>';
+  renderAdminDetail();
+}
+function renderAdminDetail(){
+  const box = $('#admindetail');
+  if(!ADMIN.open){ box.innerHTML = ''; return; }
+  const d = ADMIN.detail;
+  const head = `<div class="toolbar" style="margin-bottom:8px"><h3 style="margin:0">${t('admin.detailTitle')}</h3><span class="sp"></span><button class="ghost" id="adminClose">${t('dlg.close')}</button></div>`;
+  if(!d){ box.innerHTML = `<div class="card">${head}<div class="empty-note">${t('admin.loading')}</div></div>`; }
+  else if(d.error){ box.innerHTML = `<div class="card">${head}<div class="warn">${t('admin.loadFailed')}</div></div>`; }
+  else{
+    const u = d.user, p = d.plan || {comps:[], trainings:[], settings:{}};
+    // Competitions the user takes part in or has added anything to; the rest
+    // of the catalogue is the same for everyone.
+    const comps = (p.comps||[]).filter(c => deltar(c) || c.private || c.note || (c.hours !== '' && c.hours != null) || (c.status && c.status !== 'Idé'))
+      .sort((a,b) => String(a.date).localeCompare(String(b.date)));
+    const trainings = (p.trainings||[]).slice().sort((a,b) => String(a.date).localeCompare(String(b.date)));
+    const done = trainings.filter(x => x.done);
+    const sum = list => num(list.reduce((s,x) => s + (+x.hours||0), 0));
+    const settings = p.settings || {};
+    box.innerHTML = `<div class="card">${head}
+      <dl class="admin-meta">
+        <dt>${t('admin.colUser')}</dt><dd>${userLabel(u)}</dd>
+        <dt>${t('admin.colCreated')}</dt><dd>${whenOr(u.createdAt, t('admin.unknown'))}</dd>
+        <dt>${t('admin.colLastLogin')}</dt><dd>${whenOr(u.lastLogin, t('admin.unknown'))}${u.lastLoginMethod ? ` · ${methodText(u.lastLoginMethod)}` : ''}</dd>
+        <dt>${t('admin.colLastSeen')}</dt><dd>${whenOr(u.lastSeen, t('admin.unknown'))}</dd>
+        <dt>${t('admin.colLogins')}</dt><dd>${loginCountText(u)}</dd>
+        <dt>${t('admin.colSaved')}</dt><dd>${whenOr(u.data.updatedAt, t('admin.nothingSaved'))}${u.data.saves ? ` · ${t('admin.saves', {n:u.data.saves})}` : ''}</dd>
+        <dt>${t('set.weeklyTarget')}</dt><dd>${settings.weeklyTarget != null ? num(settings.weeklyTarget) + ' h' : '–'}</dd>
+      </dl>
+      <h3>${t('admin.compsTitle', {n:comps.length})}</h3>
+      ${comps.length ? `<div style="overflow-x:auto"><table><thead><tr><th>${t('comps.colDate')}</th><th>${t('comps.colName')}</th><th>${t('comps.colType')}</th><th>${t('comps.colPlace')}</th><th>${t('comps.colStatus')}</th><th class="num">${t('comps.colHours')}</th></tr></thead><tbody>${comps.map(c => `<tr class="${!active(c)?'struck':''}">
+        <td style="white-space:nowrap">${c.date ? dateRange(c) : ''}</td>
+        <td><b>${esc(c.name)}</b>${c.private ? ` <span class="legend">(${t('admin.privateComp')})</span>` : ''}${c.note ? `<div class="legend">${esc(c.note)}</div>` : ''}</td>
+        <td><span class="tag ${CT[c.type]?.cls||''}"><i></i>${esc(CT[c.type]?.label || c.type || '')}</span></td>
+        <td>${esc(c.place)}</td>
+        <td><span class="badge">${esc(st(c.status))}</span></td>
+        <td class="num">${c.hours!==''&&c.hours!=null?num(c.hours)+' h':''}</td></tr>`).join('')}</tbody></table></div>` : `<div class="empty-note">${t('admin.noComps')}</div>`}
+      <h3 style="margin-top:16px">${t('admin.trainingsTitle', {n:trainings.length, done:done.length, hours:sum(trainings), doneHours:sum(done)})}</h3>
+      ${trainings.length ? `<details><summary>${t('admin.showTrainings')}</summary><div style="overflow-x:auto"><table><thead><tr><th>${t('comps.colDate')}</th><th>${t('train.type')}</th><th class="num">${t('comps.colHours')}</th><th>${t('train.doneLabel')}</th><th></th></tr></thead><tbody>${trainings.map(x => `<tr>
+        <td style="white-space:nowrap">${x.date ? esc(x.date) : ''}</td><td>${esc(x.type)}</td><td class="num">${num(x.hours)} h</td><td>${x.done ? '✓' : ''}</td><td class="legend">${esc(x.note)}</td></tr>`).join('')}</tbody></table></div></details>` : `<div class="empty-note">${t('admin.noTrainings')}</div>`}
+    </div>`;
+  }
+  $('#adminClose').onclick = () => { ADMIN.open = null; ADMIN.detail = null; renderAdminDetail(); };
+  box.scrollIntoView({behavior:'smooth', block:'nearest'});
+}
+$('#admintable').addEventListener('click', e => { const tr = e.target.closest('tr[data-admin-user]'); if(tr) openAdminUser(tr.dataset.adminUser); });
+$('#adminRefresh').onclick = () => { loadAdmin(); if(ADMIN.open) openAdminUser(ADMIN.open); };
+
 /* ---------- render ---------- */
-const BG = {oversikt:0, kalender:3, tavlingar:1, traning:2, installningar:0};
+const BG = {oversikt:0, kalender:3, tavlingar:1, traning:2, installningar:0, admin:0};
 function render(){
   if(PUBLIC) S.ui.view = 'kalender';
   document.querySelectorAll('#bg div').forEach((d,i) => d.classList.toggle('on', i===(BG[S.ui.view] ?? 0)));
@@ -924,6 +1049,7 @@ function render(){
   if(v==='tavlingar') renderComps();
   if(v==='traning') renderTrain();
   if(v==='installningar') renderSettings();
+  if(v==='admin') renderAdmin();
 }
 // Switching language re-renders in place, so a pending save is not lost.
 I18N.initPickers();

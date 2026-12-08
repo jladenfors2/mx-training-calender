@@ -189,7 +189,9 @@ export function createApp({
     const session = unsign(parseCookies(req)[COOKIE]);
     if (!session || typeof session.u !== "string") return null;
     const user = await data.getUser(session.u);
-    return user ? { ...user, admin: isAdmin(user) } : null;
+    if (!user) return null;
+    await data.touch(user.id);
+    return { ...user, admin: isAdmin(user) };
   }
 
   const me = (user) => ({ id: user.id, name: user.name || "", email: user.email || "", admin: user.admin });
@@ -198,6 +200,14 @@ export function createApp({
     req.user = await currentUser(req);
     if (req.user) return next();
     res.status(401).json({ error: "Login required." });
+  }
+
+  // Admin-only API: 401 without a login, 403 for everyone but admins.
+  async function requireAdminApi(req, res, next) {
+    req.user = await currentUser(req);
+    if (!req.user) return res.status(401).json({ error: "Login required." });
+    if (!req.user.admin) return res.status(403).json({ error: "Admins only." });
+    next();
   }
 
   /* ---------- app ---------- */
@@ -334,6 +344,25 @@ export function createApp({
       log.error(error);
       res.status(500).json({ error: "Could not save the plan." });
     }
+  });
+
+  /* ---------- admin: who uses the app and what they have saved (read-only) ---------- */
+
+  app.get("/api/admin/users", requireAdminApi, async (_req, res) => {
+    res.set("Cache-Control", "no-store");
+    const overview = await data.usersOverview();
+    for (const u of overview.users) u.admin = isAdmin(u);
+    res.json(overview);
+  });
+
+  // One user's plan exactly as that user sees it.
+  app.get("/api/admin/users/:id", requireAdminApi, async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    const id = req.params.id;
+    const user = data.validId(id) ? (await data.usersOverview()).users.find((u) => u.id === id) : null;
+    if (!user) return res.status(404).json({ error: "No such user." });
+    user.admin = isAdmin(user);
+    res.json({ user, ...(await data.mergedPlan(id)) });
   });
 
   // Shared UI translations, used by the app, the public calendar and the login page.

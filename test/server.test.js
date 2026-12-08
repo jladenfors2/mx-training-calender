@@ -535,3 +535,107 @@ test("every UI string exists in both Swedish and English", async () => {
     assert.notEqual(sv, en, `${key} is not translated`);
   }
 });
+
+/* ---------- admin: users overview ---------- */
+
+const adminUsers = (cookie) => req("/api/admin/users", { cookie });
+
+test("the admin user list needs a login and an admin; others get 401/403", async () => {
+  await start();
+  assert.equal((await adminUsers()).status, 401);
+  const anna = await loginAs("anna");
+  const res = await adminUsers(anna);
+  assert.equal(res.status, 403);
+  assert.ok(!(await res.text()).includes("anna@example.com"));
+  const owner = await getPlan(await passwordLogin());
+  assert.equal((await req(`/api/admin/users/${owner.me.id}`, { cookie: anna })).status, 403);
+  assert.equal((await req(`/api/admin/users/${owner.me.id}`)).status, 401);
+  // A second admin from ADMIN_EMAIL gets in.
+  await new Promise((resolve) => server.close(resolve));
+  await start({ ADMIN_EMAIL: "jonas@example.com, anna@example.com" }, { legacy: false });
+  assert.equal((await adminUsers(await loginAs("anna"))).status, 200);
+});
+
+test("admins see every user, when they signed in and what they have saved", async () => {
+  await start();
+  const anna = await loginAs("anna");
+  await loginAs("anna");
+  const annaPlan = await getPlan(anna);
+  const comps = annaPlan.plan.comps.map((c) => (c.id === "c1" ? { ...c, status: "Anmäld", note: "kör!" } : c));
+  comps.push({ id: "own1", name: "Klubbträning", type: "Lokal", date: "2027-03-01", end: "", place: "", status: "Planerad", private: true });
+  const trainings = [
+    { id: "t1", date: "2027-01-02", type: "Cross", hours: 2, done: true, note: "" },
+    { id: "t2", date: "2027-01-03", type: "Gym", hours: 1.5, done: false, note: "" },
+  ];
+  assert.equal((await putPlan(anna, annaPlan.version, { comps, trainings, settings: { weeklyTarget: 5 } })).status, 200);
+
+  const jonas = await loginAs("jonas");
+  const res = await adminUsers(jonas);
+  assert.equal(res.status, 200);
+  const { users, catalogue } = await res.json();
+  assert.equal(catalogue.comps, 5);
+  const a = users.find((u) => u.email === "anna@example.com");
+  assert.equal(a.loginCount, 2);
+  assert.equal(a.lastLoginMethod, "google");
+  assert.equal(a.admin, false);
+  assert.ok(a.createdAt && a.lastLogin && a.lastSeen);
+  assert.deepEqual({ ...a.data, updatedAt: undefined }, { updatedAt: undefined, saves: 1, compsTakingPart: 2, privateComps: 1, trainings: 2, trainingsDone: 1, trainingHours: 3.5 });
+  const owner = users.find((u) => u.id === "owner");
+  assert.equal(owner.admin, true);
+  assert.equal(owner.loginCount, 1);
+  assert.equal(owner.data.trainings, 1);
+
+  // Drill-down: Anna's plan as she sees it, read-only.
+  const detail = await (await req(`/api/admin/users/${a.id}`, { cookie: jonas })).json();
+  assert.equal(detail.user.email, "anna@example.com");
+  assert.equal(detail.plan.comps.find((c) => c.id === "c1").note, "kör!");
+  assert.deepEqual(detail.plan.trainings, trainings);
+  assert.equal((await req("/api/admin/users/nobody", { cookie: jonas })).status, 404);
+  assert.equal((await req("/api/admin/users/..%2Fcatalogue", { cookie: jonas })).status, 404);
+  // There is no way to write through the admin API.
+  assert.equal((await req(`/api/admin/users/${a.id}`, { method: "PUT", cookie: jonas })).status, 404);
+});
+
+test("accounts from before login tracking are listed without a login count", async () => {
+  await start();
+  await loginAs("anna");
+  // Make Anna's account look like one created before this change.
+  const file = path.join(dir, "users.json");
+  const users = JSON.parse(await fs.readFile(file, "utf8"));
+  for (const u of users.users) if (u.sub === "g-anna") for (const k of ["loginCount", "countedSince", "lastLoginMethod", "lastSeen"]) delete u[k];
+  await fs.writeFile(file, JSON.stringify(users));
+
+  const jonas = await loginAs("jonas");
+  let anna = (await (await adminUsers(jonas)).json()).users.find((u) => u.email === "anna@example.com");
+  assert.equal(anna.loginCount, null);
+  assert.equal(anna.lastSeen, anna.lastLogin);
+  await loginAs("anna");
+  anna = (await (await adminUsers(jonas)).json()).users.find((u) => u.email === "anna@example.com");
+  assert.equal(anna.loginCount, 1);
+  assert.ok(anna.countedSince >= anna.createdAt);
+});
+
+test("password logins are recorded on the owner account", async () => {
+  await start();
+  const cookie = await passwordLogin();
+  await passwordLogin();
+  const owner = (await (await adminUsers(cookie)).json()).users.find((u) => u.id === "owner");
+  assert.equal(owner.loginCount, 2);
+  assert.equal(owner.lastLoginMethod, "password");
+});
+
+test("admin UI strings exist in both languages", async () => {
+  const src = await fs.readFile(new URL("../public/i18n.js", import.meta.url), "utf8");
+  const window = {};
+  new Function("window", "localStorage", "document", src)(window, { getItem() {}, setItem() {} }, { documentElement: { dataset: {} }, querySelectorAll: () => [] });
+  const keys = [...src.matchAll(/'(admin\.[\w.]+)'/g)].map((m) => m[1]);
+  assert.ok(keys.length > 20);
+  for (const key of keys) {
+    for (const lang of ["sv", "en"]) {
+      window.I18N.setLang(lang);
+      assert.notEqual(window.I18N.t(key), key, `${lang} ${key}`);
+    }
+  }
+  const page = await fs.readFile(new URL("../public/index.html", import.meta.url), "utf8");
+  for (const [, key] of page.matchAll(/t\('(admin\.[\w.]*\w)'/g)) assert.ok(keys.includes(key), `missing ${key}`);
+});
