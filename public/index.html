@@ -74,6 +74,8 @@ body.public nav,body.public #syncstatus,body.public .adminonly{display:none!impo
 body:not(.public) .publiconly{display:none!important}
 body.public .day{cursor:default}body.public .day:hover{background:none}body.public .day.we:hover{background:var(--we)}
 body.public .chip.t{cursor:default}
+section>.toolbar.calfilter>button.ghost{color:rgba(255,255,255,.85);text-shadow:0 1px 3px rgba(0,0,0,.5)}
+section>.toolbar.calfilter>button.ghost:hover{color:#fff;border-color:rgba(255,255,255,.5)}
 section>.toolbar>a{color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.5);font-size:13px}
 .day{min-height:62px;padding:4px 5px;border-bottom:1px solid var(--line);border-left:1px solid var(--grid);cursor:pointer;display:flex;flex-direction:column;gap:3px}
 .day:hover{background:var(--surface2)}
@@ -198,6 +200,13 @@ dialog h2{margin-bottom:14px}
       <a href="/kalender" target="_blank" class="adminonly">Publik kalender ↗</a>
       <label class="chk" style="margin:0"><input type="checkbox" id="onlyWe"> Visa bara helger</label>
     </div>
+    <div class="toolbar calfilter">
+      <select id="cfShow" style="width:auto" aria-label="Visa"><option value="">Tävlingar och pass</option><option value="c">Bara tävlingar</option><option value="t">Bara träningspass</option></select>
+      <select id="cfCt" style="width:auto" aria-label="Tävlingstyp"></select>
+      <select id="cfTs" style="width:auto" aria-label="Status för pass"><option value="">Alla pass</option><option value="open">Ej genomförda</option><option value="done">Genomförda</option></select>
+      <select id="cfTt" style="width:auto" aria-label="Träningstyp"></select>
+      <button class="ghost" id="cfReset">Rensa filter</button>
+    </div>
     <div class="toolbar">
       <div class="legend" id="callegend"></div><span class="sp"></span>
       <span class="legend"><span class="adminonly">Klicka på en dag för att lägga till. </span>Kolumnen Träning = genomfört/planerat.</span>
@@ -287,7 +296,7 @@ const DAYS = ['Mån','Tis','Ons','Tor','Fre','Lör','Sön'];
 const DEFAULT = {
   comps: [], trainings: [],
   settings: {weeklyTarget: 6, types: ['Enduro/terräng','Teknik','Bana/MX','Kondition','Styrka','Rörlighet/återhämtning']},
-  ui: {view:'oversikt', onlyWeekend:false, tm:'', ts:'', tt:'', ct:''}
+  ui: {view:'oversikt', onlyWeekend:false, tm:'', ts:'', tt:'', ct:'', cShow:'', cCt:'', cTs:'', cTt:''}
 };
 
 /* ---------- lagring ----------
@@ -445,9 +454,28 @@ function chip(e){
   const t = e.x;
   return `<button class="chip t ${t.done?'done':''}" data-t="${t.id}" title="${esc(t.type)} ${num(t.hours)} h${t.note?' · '+esc(t.note):''}">${t.done?'✓ ':''}${esc(t.type)} ${num(t.hours)}h</button>`;
 }
+/* Kalenderfilter: bara visning, ändrar inget i planen. */
+function calFilter(){
+  const u = S.ui;
+  return e => e.k === 'c'
+    ? u.cShow !== 't' && (u.cCt === '' || e.x.type === u.cCt)
+    : u.cShow !== 'c' && (u.cTs === '' || (u.cTs === 'done') === !!e.x.done) && (u.cTt === '' || e.x.type === u.cTt);
+}
+function renderCalFilters(){
+  const u = S.ui;
+  $('#cfShow').value = u.cShow;
+  $('#cfCt').innerHTML = `<option value="">Alla tävlingstyper</option>` + Object.entries(CT).map(([k,v]) => `<option value="${k}" ${u.cCt===k?'selected':''}>${v.label}</option>`).join('');
+  const types = [...new Set([...S.settings.types, ...S.trainings.map(t => t.type)])].filter(Boolean);
+  $('#cfTt').innerHTML = `<option value="">Alla träningstyper</option>` + types.map(t => `<option ${u.cTt===t?'selected':''}>${esc(t)}</option>`).join('');
+  $('#cfTs').value = u.cTs;
+  $('#cfCt').style.display = u.cShow === 't' ? 'none' : '';
+  $('#cfTs').style.display = $('#cfTt').style.display = u.cShow === 'c' ? 'none' : '';
+  $('#cfReset').style.display = (u.cShow || u.cCt || u.cTs || u.cTt) ? '' : 'none';
+}
 function renderCal(){
-  const wk = S.ui.onlyWeekend, el = $('#cal'), idx = byDate(), today = iso(new Date());
+  const wk = S.ui.onlyWeekend, el = $('#cal'), idx = byDate(), today = iso(new Date()), keep = calFilter();
   $('#onlyWe').checked = wk;
+  renderCalFilters();
   el.className = 'cal' + (wk ? ' wkonly' : '');
   $('#callegend').innerHTML = Object.values(CT).map(t => `<span class="${t.cls}"><i class="sw"></i>${t.label}</span>`).join('') +
     `<span><i style="border:1px dashed var(--text2)"></i>Träningspass</span><span style="color:var(--red)">Röd dag</span>`;
@@ -459,11 +487,11 @@ function renderCal(){
     const key = ref.getFullYear()*100 + ref.getMonth();
     if(key !== lm){ lm = key; h += `<div class="cm">${MONTHS[ref.getMonth()]}</div>`; }
     let pl = 0, dn = 0;
-    for(let i=0;i<7;i++) (idx[iso(addDays(mon,i))]||[]).forEach(e => { if(e.k==='t'){ pl += +e.x.hours||0; if(e.x.done) dn += +e.x.hours||0; } });
+    for(let i=0;i<7;i++) (idx[iso(addDays(mon,i))]||[]).forEach(e => { if(e.k==='t' && (S.ui.cTt==='' || e.x.type===S.ui.cTt)){ pl += +e.x.hours||0; if(e.x.done) dn += +e.x.hours||0; } });
     h += `<div class="wn">v.${isoWeek(mon)}</div>`;
     for(let i = wk?5:0; i<7; i++){
       const d = addDays(mon,i), k = iso(d), out = d.getFullYear()!==YEAR, hol = HOL[k];
-      const items = (idx[k]||[]).slice().sort((a,b) => a.k===b.k ? 0 : a.k==='c' ? -1 : 1);
+      const items = (idx[k]||[]).filter(keep).sort((a,b) => a.k===b.k ? 0 : a.k==='c' ? -1 : 1);
       const first = d.getDate()===1 || i===(wk?5:0);
       h += `<div class="day ${i>=5?'we':''} ${out?'out':''} ${hol?'hol':''} ${k===today?'today':''}" data-date="${k}">
         <div class="dn">${d.getDate()}${first?' '+MS[d.getMonth()]:''}</div>${hol?`<div class="hn">${hol}</div>`:''}${items.map(chip).join('')}</div>`;
@@ -473,6 +501,8 @@ function renderCal(){
   el.innerHTML = h;
 }
 $('#onlyWe').onchange = e => { S.ui.onlyWeekend = e.target.checked; save(); };
+[['#cfShow','cShow'],['#cfCt','cCt'],['#cfTs','cTs'],['#cfTt','cTt']].forEach(([q,k]) => $(q).onchange = e => { S.ui[k] = e.target.value; save(); });
+$('#cfReset').onclick = () => { Object.assign(S.ui, {cShow:'', cCt:'', cTs:'', cTt:''}); save(); };
 $('#cal').addEventListener('click', ev => {
   if(ev.target.closest('[data-c],[data-t]')) return;
   const d = ev.target.closest('.day'); if(!d) return;
