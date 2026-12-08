@@ -20,6 +20,8 @@ export const OWNER_ID = "owner";
 // (status, hours, note, ...) is personal and stored per user.
 const CATALOGUE_FIELDS = ["id", "name", "type", "date", "end", "place"];
 const DEFAULT_STATUS = "Idé";
+// Statuses that mean the user takes part (same as DELTAR in the client).
+const TAKING_PART = new Set(["Planerad", "Anmäld", "Genomförd"]);
 
 const isObject = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
 const validId = (id) => typeof id === "string" && /^[a-z0-9-]{1,64}$/.test(id);
@@ -163,7 +165,8 @@ export function createData(dataDir, { log = console } = {}) {
           user = { id: randomBytes(8).toString("hex"), sub, createdAt: now };
           store.users.push(user);
         }
-        Object.assign(user, { email: email || user.email || null, name: name || user.name || "", lastLogin: now });
+        Object.assign(user, { email: email || user.email || null, name: name || user.name || "" });
+        recordLogin(user, "google", now);
         store.version += 1;
         return { ...user };
       }),
@@ -172,7 +175,87 @@ export function createData(dataDir, { log = console } = {}) {
 
   async function userForPassword() {
     await migrate();
-    return serial(() => ensureOwner());
+    return serial(async () => {
+      await ensureOwner();
+      return accounts.update((store) => {
+        const owner = store.users.find((u) => u.id === OWNER_ID);
+        recordLogin(owner, "password", new Date().toISOString());
+        store.version += 1;
+        return { ...owner };
+      });
+    });
+  }
+
+  /* ---------- login history (for the admin page) ----------
+     lastLogin, lastLoginMethod and loginCount are kept on the account.
+     Accounts from before login counting have no loginCount; their count
+     starts at their next login, and `countedSince` says from when. lastSeen
+     is the last request with a valid session, written at most once per
+     SEEN_INTERVAL so that browsing does not write users.json all the time. */
+
+  const SEEN_INTERVAL = 60 * 60 * 1000;
+  const seenWritten = new Map();
+
+  function recordLogin(user, method, now) {
+    if (!Number.isInteger(user.loginCount)) {
+      user.loginCount = 0;
+      user.countedSince = now;
+    }
+    user.loginCount += 1;
+    user.lastLogin = now;
+    user.lastLoginMethod = method;
+    user.lastSeen = now;
+    seenWritten.set(user.id, Date.now());
+  }
+
+  async function touch(id) {
+    const last = seenWritten.get(id) || 0;
+    if (Date.now() - last < SEEN_INTERVAL) return;
+    seenWritten.set(id, Date.now());
+    await accounts.update((store) => {
+      const user = (Array.isArray(store.users) ? store.users : []).find((u) => u.id === id);
+      if (user) user.lastSeen = new Date().toISOString();
+    });
+  }
+
+  /* A summary of every account and what it has saved, for admins. Read-only. */
+  async function usersOverview() {
+    await migrate();
+    const cat = await catalogue.read();
+    const catComps = (isObject(cat.plan) && Array.isArray(cat.plan.comps) ? cat.plan.comps : []).filter(isObject);
+    const catIds = new Set(catComps.map((c) => c.id));
+    const users = [];
+    for (const u of await listUsers()) {
+      if (!isObject(u) || !validId(u.id)) continue;
+      const own = await userStore(u.id).read();
+      const plan = isObject(own.plan) ? own.plan : {};
+      const entries = isObject(plan.entries) ? plan.entries : {};
+      const trainings = (Array.isArray(plan.trainings) ? plan.trainings : []).filter(isObject);
+      const taking = Object.entries(entries).filter(([id, e]) => catIds.has(id) && isObject(e) && TAKING_PART.has(e.status));
+      const privateComps = (Array.isArray(plan.comps) ? plan.comps : []).filter(isObject);
+      users.push({
+        id: u.id,
+        name: u.name || "",
+        email: u.email || "",
+        google: Boolean(u.sub),
+        createdAt: u.createdAt || null,
+        lastLogin: u.lastLogin || null,
+        lastLoginMethod: u.lastLoginMethod || null,
+        lastSeen: u.lastSeen || u.lastLogin || null,
+        loginCount: Number.isInteger(u.loginCount) ? u.loginCount : null,
+        countedSince: u.countedSince || null,
+        data: {
+          updatedAt: own.updatedAt || null,
+          saves: Number(own.version) || 0,
+          compsTakingPart: taking.length + privateComps.filter((c) => TAKING_PART.has(c.status)).length,
+          privateComps: privateComps.length,
+          trainings: trainings.length,
+          trainingsDone: trainings.filter((t) => t.done).length,
+          trainingHours: Math.round(trainings.reduce((sum, t) => sum + (Number(t.hours) || 0), 0) * 10) / 10,
+        },
+      });
+    }
+    return { catalogue: { comps: catComps.length, version: Number(cat.version) || 0, updatedAt: cat.updatedAt || null }, users };
   }
 
   /* ---------- plans ---------- */
@@ -284,5 +367,5 @@ export function createData(dataDir, { log = console } = {}) {
     });
   }
 
-  return { migrate, readPublic, mergedPlan, savePlan, getUser, listUsers, userForGoogle, userForPassword, catalogue, legacy, userStore };
+  return { migrate, readPublic, mergedPlan, savePlan, getUser, listUsers, userForGoogle, userForPassword, touch, usersOverview, validId, catalogue, legacy, userStore };
 }
