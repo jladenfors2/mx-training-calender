@@ -18,29 +18,53 @@ input{font:inherit;color:var(--text);background:var(--surface);border:1px solid 
 button{font:inherit;width:100%;padding:10px;border-radius:8px;border:0;background:var(--accent);color:#fff;cursor:pointer;margin-top:4px}
 .error{color:var(--red)}
 .hidden{display:none}
+.google{display:flex;align-items:center;justify-content:center;gap:10px;background:var(--surface);color:var(--text);border:1px solid var(--line);text-decoration:none;border-radius:8px;padding:10px;margin-bottom:14px}
+.google svg{width:18px;height:18px}
+.or{text-align:center;font-size:12px;margin:4px 0 12px}
 .langrow{display:flex;justify-content:flex-end;margin:-8px -8px 4px 0}
 .langrow select{width:auto;margin:0;padding:4px 6px;font-size:12px}
 </style>
 </head>
 <body>
-<form class="card" method="post" action="/login">
+<div class="card">
   <div class="langrow"><select class="langsel" data-i18n-attr="aria-label:lang.label" aria-label="Språk"></select></div>
   <h1>Enduro 2027</h1>
   <p data-i18n="login.intro">Logga in för att se och ändra säsongsplanen.</p>
-  <p id="login-error" class="error hidden" data-i18n="login.error">Fel användarnamn eller lösenord.</p>
-  <input type="hidden" name="next" id="next-field" value="/">
-  <label><span data-i18n="login.username">Användarnamn</span><input name="username" type="text" autocomplete="username" required></label>
-  <label><span data-i18n="login.password">Lösenord</span><input name="password" type="password" autocomplete="current-password" required></label>
-  <button type="submit" data-i18n="login">Logga in</button>
-</form>
+  <p id="login-error" class="error hidden"></p>
+  <a id="google" class="google hidden" href="/auth/google"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.9 6.1C12.5 13.6 17.8 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.7c4.3-4 6.9-9.9 6.9-17.1z"/><path fill="#FBBC05" d="M10.6 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.1C1 16.6 0 20.2 0 24s1 7.4 2.7 10.7l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.7c-2.1 1.4-4.8 2.3-8.5 2.3-6.2 0-11.5-4.1-13.4-9.9l-7.9 6.1C6.6 42.6 14.6 48 24 48z"/></svg><span data-i18n="login.google">Logga in med Google</span></a>
+  <p id="or" class="or hidden" data-i18n="login.or">eller med användarnamn och lösenord</p>
+  <p id="none" class="hidden" data-i18n="login.none"></p>
+  <form id="pwform" method="post" action="/login" class="hidden">
+    <input type="hidden" name="next" id="next-field" value="/">
+    <label><span data-i18n="login.username">Användarnamn</span><input name="username" type="text" autocomplete="username" required></label>
+    <label><span data-i18n="login.password">Lösenord</span><input name="password" type="password" autocomplete="current-password" required></label>
+    <button type="submit" data-i18n="login">Logga in</button>
+  </form>
+</div>
 <script src="/i18n.js"></script>
 <script>
   I18N.initPickers();
   I18N.apply();
+  // window.AUTH ({google, password}) is put in the page by the server.
+  const auth = window.AUTH || { google: false, password: true };
+  const show = (sel) => document.querySelector(sel).classList.remove("hidden");
+  if (auth.google) show("#google");
+  if (auth.password) show("#pwform");
+  if (auth.google && auth.password) show("#or");
+  if (!auth.google && !auth.password) show("#none");
   const params = new URLSearchParams(location.search);
-  if (params.get("error")) document.querySelector("#login-error").classList.remove("hidden");
+  const errorKey = { google: "login.errorGoogle", denied: "login.errorDenied" }[params.get("error")] || "login.error";
+  const errorEl = document.querySelector("#login-error");
+  if (params.get("error")) {
+    errorEl.dataset.i18n = errorKey;
+    errorEl.textContent = I18N.t(errorKey);
+    errorEl.classList.remove("hidden");
+  }
   const next = params.get("next");
-  if (next && next.startsWith("/") && !next.startsWith("//")) document.querySelector("#next-field").value = next;
+  if (next && next.startsWith("/") && !next.startsWith("//")) {
+    document.querySelector("#next-field").value = next;
+    document.querySelector("#google").href = "/auth/google?next=" + encodeURIComponent(next);
+  }
 </script>
 </body>
 </html>
