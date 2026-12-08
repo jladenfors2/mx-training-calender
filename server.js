@@ -236,6 +236,11 @@ app.put("/api/plan", requireAdminApi, async (req, res) => {
 // Bara bilderna serveras som statiska filer. index.html och login.html går
 // alltid via routerna ovan, så att inloggningskontrollen inte kan kringgås
 // med t.ex. /%69ndex.html.
+// Shared UI translations, used by the app, the public calendar and the login page.
+app.get("/i18n.js", (_req, res) => {
+  res.sendFile(path.join(PUBLIC_DIR, "i18n.js"));
+});
+
 app.use("/img", express.static(path.join(PUBLIC_DIR, "img"), { index: false }));
 
 app.use((err, _req, res, _next) => {

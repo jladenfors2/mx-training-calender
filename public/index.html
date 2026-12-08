@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="sv">
+<html lang="sv" data-i18n-title="title.app">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -167,93 +167,94 @@ dialog h2{margin-bottom:14px}
 <header>
   <h1>Enduro 2027</h1>
   <nav>
-    <button data-view="oversikt">Översikt &amp; tid</button>
-    <button data-view="kalender">Kalender</button>
-    <button data-view="tavlingar">Tävlingar</button>
-    <button data-view="traning">Träningspass</button>
-    <button data-view="installningar">Inställningar</button>
+    <button data-view="oversikt" data-i18n="nav.oversikt">Översikt &amp; tid</button>
+    <button data-view="kalender" data-i18n="nav.kalender">Kalender</button>
+    <button data-view="tavlingar" data-i18n="nav.tavlingar">Tävlingar</button>
+    <button data-view="traning" data-i18n="nav.traning">Träningspass</button>
+    <button data-view="installningar" data-i18n="nav.installningar">Inställningar</button>
   </nav>
   <span class="sp"></span>
   <span id="syncstatus" class="legend"></span>
-  <form method="post" action="/logout" style="margin:0" class="adminonly"><button class="ghost">Logga ut</button></form>
-  <a href="/login" class="btn publiconly" style="text-decoration:none">Logga in</a>
+  <select class="langsel" style="width:auto" data-i18n-attr="aria-label:lang.label" aria-label="Språk"></select>
+  <form method="post" action="/logout" style="margin:0" class="adminonly"><button class="ghost" data-i18n="logout">Logga ut</button></form>
+  <a href="/login" class="btn publiconly" style="text-decoration:none" data-i18n="login">Logga in</a>
 </header>
 
 <main>
-  <div id="storagewarn" class="card" style="display:none;border-color:var(--red);color:var(--red)"><b>Planen sparas inte permanent.</b> Servern skriver till en mapp som inte ligger på en Railway-volym, så allt försvinner vid nästa deploy. Lägg till en volym på tjänsten och sätt <code>DATA_DIR</code> till volymens sökväg, t.ex. <code>/data</code>.</div>
+  <div id="storagewarn" class="card" style="display:none;border-color:var(--red);color:var(--red)" data-i18n-html="storage.warn"></div>
   <section id="v-oversikt">
-    <h2>Översikt 2027</h2>
-    <p class="sub">Planerad och genomförd träningstid, jämfört med veckomålet.</p>
+    <h2 data-i18n="ov.title">Översikt 2027</h2>
+    <p class="sub" data-i18n="ov.sub"></p>
     <div class="kpis" id="kpis"></div>
     <div class="card">
-      <div class="toolbar"><h3 style="margin:0">Träningstimmar per månad</h3><span class="sp"></span>
-        <div class="legend"><span><i style="background:var(--s1)"></i>Planerat</span><span><i style="background:var(--s2)"></i>Genomfört</span><span><i class="dash"></i>Mål (veckomål)</span></div>
+      <div class="toolbar"><h3 style="margin:0" data-i18n="ov.chartTitle"></h3><span class="sp"></span>
+        <div class="legend"><span><i style="background:var(--s1)"></i><span data-i18n="ov.planned"></span></span><span><i style="background:var(--s2)"></i><span data-i18n="ov.done"></span></span><span><i class="dash"></i><span data-i18n="ov.goalWeekly"></span></span></div>
       </div>
       <div id="chart"></div>
-      <details><summary>Visa som tabell</summary><div id="mtable"></div></details>
+      <details><summary data-i18n="ov.showTable"></summary><div id="mtable"></div></details>
     </div>
     <div class="cols2">
-      <div class="card"><h3>Per träningstyp</h3><div id="typetable"></div></div>
-      <div class="card"><h3>Kommande tävlingar</h3><div id="upcoming"></div></div>
+      <div class="card"><h3 data-i18n="ov.perType"></h3><div id="typetable"></div></div>
+      <div class="card"><h3 data-i18n="ov.upcoming"></h3><div id="upcoming"></div></div>
     </div>
   </section>
 
   <section id="v-kalender">
     <div class="toolbar">
-      <div><h2 class="adminonly">Träningskalender 2027</h2><h2 class="publiconly">Tävlingskalender 2027</h2></div>
+      <div><h2 class="adminonly" data-i18n="cal.privateTitle"></h2><h2 class="publiconly" data-i18n="cal.publicTitle"></h2></div>
       <span class="sp"></span>
-      <a href="/kalender" target="_blank" class="adminonly">Publik kalender ↗</a>
-      <label class="chk adminonly" style="margin:0"><input type="checkbox" id="showOther"> Visa ej valda tävlingar</label>
-      <label class="chk" style="margin:0"><input type="checkbox" id="onlyWe"> Visa bara helger</label>
+      <a href="/kalender" target="_blank" class="adminonly" data-i18n="cal.publicLink"></a>
+      <label class="chk adminonly" style="margin:0"><input type="checkbox" id="showOther"> <span data-i18n="cal.showOther"></span></label>
+      <label class="chk" style="margin:0"><input type="checkbox" id="onlyWe"> <span data-i18n="cal.onlyWeekend"></span></label>
     </div>
     <div class="toolbar calfilter">
-      <select id="cfShow" class="adminonly" style="width:auto" aria-label="Visa"><option value="">Tävlingar och pass</option><option value="c">Bara tävlingar</option><option value="t">Bara träningspass</option></select>
-      <select id="cfCt" style="width:auto" aria-label="Tävlingstyp"></select>
-      <select id="cfTs" class="adminonly" style="width:auto" aria-label="Status för pass"><option value="">Alla pass</option><option value="open">Ej genomförda</option><option value="done">Genomförda</option></select>
-      <select id="cfTt" class="adminonly" style="width:auto" aria-label="Träningstyp"></select>
-      <button class="ghost" id="cfReset">Rensa filter</button>
+      <select id="cfShow" class="adminonly" style="width:auto" data-i18n-attr="aria-label:cal.filterShow"><option value="" data-i18n="cal.showAll"></option><option value="c" data-i18n="cal.showComps"></option><option value="t" data-i18n="cal.showTrainings"></option></select>
+      <select id="cfCt" style="width:auto" data-i18n-attr="aria-label:cal.compType"></select>
+      <select id="cfTs" class="adminonly" style="width:auto" data-i18n-attr="aria-label:cal.trainStatus"><option value="" data-i18n="tr.allSessions"></option><option value="open" data-i18n="tr.open"></option><option value="done" data-i18n="tr.done"></option></select>
+      <select id="cfTt" class="adminonly" style="width:auto" data-i18n-attr="aria-label:cal.trainType"></select>
+      <button class="ghost" id="cfReset" data-i18n="cal.resetFilters"></button>
     </div>
     <div class="toolbar">
       <div class="legend" id="callegend"></div><span class="sp"></span>
-      <span class="legend adminonly">Tävlingar du deltar i och alla dina pass. Klicka på en dag för att lägga till. Kolumnen Träning = genomfört/planerat.</span>
-      <span class="legend publiconly">Alla tävlingar och event under 2027.</span>
+      <span class="legend adminonly" data-i18n="cal.privateHint"></span>
+      <span class="legend publiconly" data-i18n="cal.publicHint"></span>
     </div>
-    <div id="publicempty" class="card empty-note publiconly" style="display:none">Inga tävlingar är inlagda för 2027 än. Titta in igen senare.</div>
+    <div id="publicempty" class="card empty-note publiconly" style="display:none" data-i18n="cal.publicEmpty"></div>
     <div class="calwrap"><div class="cal" id="cal"></div></div>
   </section>
 
   <section id="v-tavlingar">
     <div class="toolbar">
-      <div><h2>Tävlingar &amp; event</h2></div><span class="sp"></span>
-      <label class="chk" style="margin:0"><input type="checkbox" id="onlyMine"> Bara de jag deltar i</label>
+      <div><h2 data-i18n="comps.title"></h2></div><span class="sp"></span>
+      <label class="chk" style="margin:0"><input type="checkbox" id="onlyMine"> <span data-i18n="comps.onlyMine"></span></label>
       <select id="ctFilter" style="width:auto"></select>
-      <button class="primary" id="addComp">+ Ny tävling / event</button>
+      <button class="primary" id="addComp" data-i18n="comps.add"></button>
     </div>
-    <p class="sub">Alla tävlingar här syns i den publika kalendern. Bocka i <b>Deltar</b> för dem du ska köra, så hamnar de i din träningskalender (status Planerad, Anmäld eller Genomförd).</p>
+    <p class="sub" data-i18n-html="comps.sub"></p>
     <div class="kpis" id="compkpis"></div>
     <div class="card" style="padding:0 0 4px;overflow-x:auto"><table id="comptable"></table></div>
   </section>
 
   <section id="v-traning">
-    <div class="toolbar"><div><h2>Träningspass</h2></div><span class="sp"></span><button class="primary" id="addTrain">+ Enstaka pass</button></div>
+    <div class="toolbar"><div><h2 data-i18n="train.title"></h2></div><span class="sp"></span><button class="primary" id="addTrain" data-i18n="train.addSingle"></button></div>
     <div class="card">
-      <h3>Lägg in återkommande pass</h3>
+      <h3 data-i18n="train.recurring"></h3>
       <form id="frec">
         <div class="days" id="wdboxes"></div>
         <div class="row">
-          <label>Typ<select name="type" class="typesel"></select></label>
-          <label>Timmar per pass<input type="number" name="hours" min="0.25" step="0.25" value="1.5" required></label>
-          <label>Från<input type="date" name="from" value="2027-01-01" min="2027-01-01" max="2027-12-31" required></label>
-          <label>Till<input type="date" name="to" value="2027-12-31" min="2027-01-01" max="2027-12-31" required></label>
+          <label><span data-i18n="train.type"></span><select name="type" class="typesel"></select></label>
+          <label><span data-i18n="train.hoursPer"></span><input type="number" name="hours" min="0.25" step="0.25" value="1.5" required></label>
+          <label><span data-i18n="train.from"></span><input type="date" name="from" value="2027-01-01" min="2027-01-01" max="2027-12-31" required></label>
+          <label><span data-i18n="train.to"></span><input type="date" name="to" value="2027-12-31" min="2027-01-01" max="2027-12-31" required></label>
         </div>
-        <label class="chk"><input type="checkbox" name="skipComp" checked> Hoppa över dagar med tävling/event</label>
-        <label class="chk"><input type="checkbox" name="skipHol"> Hoppa över röda dagar</label>
-        <button class="primary">Skapa pass</button><span class="msg" id="recmsg"></span>
+        <label class="chk"><input type="checkbox" name="skipComp" checked> <span data-i18n="train.skipComp"></span></label>
+        <label class="chk"><input type="checkbox" name="skipHol"> <span data-i18n="train.skipHol"></span></label>
+        <button class="primary" data-i18n="train.create"></button><span class="msg" id="recmsg"></span>
       </form>
     </div>
     <div class="toolbar">
       <select id="tfMonth" style="width:auto"></select>
-      <select id="tfStatus" style="width:auto"><option value="">Alla pass</option><option value="open">Ej genomförda</option><option value="done">Genomförda</option></select>
+      <select id="tfStatus" style="width:auto"><option value="" data-i18n="tr.allSessions"></option><option value="open" data-i18n="tr.open"></option><option value="done" data-i18n="tr.done"></option></select>
       <select id="tfType" style="width:auto"></select>
       <span class="sp"></span><span class="legend" id="tsum"></span>
     </div>
@@ -261,22 +262,22 @@ dialog h2{margin-bottom:14px}
   </section>
 
   <section id="v-installningar">
-    <h2>Inställningar</h2>
-    <p class="sub">Planen sparas på servern och syns på alla enheter där du är inloggad. Servern sparar också en kopia per dag. Med export/import kan du flytta in data från den fristående HTML-filen.</p>
+    <h2 data-i18n="set.title"></h2>
+    <p class="sub" data-i18n="set.sub"></p>
     <div class="cols2">
       <div class="card">
-        <h3>Mål och träningstyper</h3>
+        <h3 data-i18n="set.goals"></h3>
         <form id="fset">
-          <label>Veckomål, träningstimmar<input type="number" name="weeklyTarget" min="0" step="0.5"></label>
-          <label>Träningstyper (en per rad)<textarea name="types" rows="8"></textarea></label>
-          <button class="primary">Spara</button><span class="msg" id="setmsg"></span>
+          <label><span data-i18n="set.weeklyTarget"></span><input type="number" name="weeklyTarget" min="0" step="0.5"></label>
+          <label><span data-i18n="set.types"></span><textarea name="types" rows="8"></textarea></label>
+          <button class="primary" data-i18n="set.save"></button><span class="msg" id="setmsg"></span>
         </form>
       </div>
       <div class="card">
-        <h3>Backup</h3>
-        <p><button id="exp">Exportera (JSON)</button></p>
-        <p><label class="btn" style="display:inline-block;color:var(--text);font-size:14px">Importera fil…<input type="file" id="imp" accept="application/json,.json" hidden></label></p>
-        <p style="margin-top:28px"><button class="danger" id="wipe">Rensa all data</button></p>
+        <h3 data-i18n="set.backup"></h3>
+        <p><button id="exp" data-i18n="set.export"></button></p>
+        <p><label class="btn" style="display:inline-block;color:var(--text);font-size:14px"><span data-i18n="set.import"></span><input type="file" id="imp" accept="application/json,.json" hidden></label></p>
+        <p style="margin-top:28px"><button class="danger" id="wipe" data-i18n="set.wipe"></button></p>
       </div>
     </div>
   </section>
@@ -285,6 +286,7 @@ dialog h2{margin-bottom:14px}
 <dialog id="dlg"></dialog>
 <div id="tip"></div>
 
+<script src="/i18n.js"></script>
 <script>
 // /kalender är publik och skrivskyddad: bara kalendern, utan anteckningar.
 const PUBLIC = location.pathname.replace(/\/+$/, '') === '/kalender';
@@ -292,21 +294,31 @@ if(PUBLIC) document.body.classList.add('public');
 const YEAR = 2027,
   KEY = PUBLIC ? 'enduro-public-2027' : 'enduro-plan-2027',
   UIKEY = PUBLIC ? 'enduro-public-ui-2027' : 'enduro-ui-2027';
+const t = I18N.t;
+// Competition type keys and statuses are stored in plan.json with their
+// Swedish names; labels are looked up in i18n.js when rendering.
 const CT = {
-  SM:    {label:'SM-deltävling', cls:'t-sm'},
-  Lokal: {label:'Lokal tävling', cls:'t-lokal'},
-  Klassiker: {label:'Klassikerlopp', cls:'t-klassiker'},
-  Annan: {label:'Annan tävling', cls:'t-annan'},
-  Lager: {label:'Läger / träningshelg', cls:'t-lager'}
+  SM:    {cls:'t-sm'},
+  Lokal: {cls:'t-lokal'},
+  Klassiker: {cls:'t-klassiker'},
+  Annan: {cls:'t-annan'},
+  Lager: {cls:'t-lager'}
 };
 const STATUSES = ['Idé','Planerad','Anmäld','Genomförd','Struken'];
 // Tävlingar med de här statusarna är "mina": de syns i träningskalendern och
 // räknas i översikten. Idé och Struken finns bara i tävlingslistan och den
 // publika kalendern.
 const DELTAR = new Set(['Planerad','Anmäld','Genomförd']);
-const MONTHS = ['januari','februari','mars','april','maj','juni','juli','augusti','september','oktober','november','december'];
-const MS = ['jan','feb','mar','apr','maj','jun','jul','aug','sep','okt','nov','dec'];
-const DAYS = ['Mån','Tis','Ons','Tor','Fre','Lör','Sön'];
+// Unknown statuses (e.g. from an old import) are shown as stored.
+const st = s => { if(!s) return ''; const k = 'status.' + s, v = t(k); return v === k ? s : v; };
+const stOpts = cur => STATUSES.map(s => `<option value="${s}" ${cur===s?'selected':''}>${st(s)}</option>`).join('');
+// Language-dependent lookups, refreshed by localize() when the language changes.
+let MONTHS, MS, DAYS, HOL;
+function localize(){
+  MONTHS = t('months'); MS = t('monthsShort'); DAYS = t('days');
+  Object.keys(CT).forEach(k => CT[k].label = t('ct.' + k));
+  HOL = holidays(YEAR);
+}
 const DEFAULT = {
   comps: [], trainings: [],
   settings: {weeklyTarget: 6, types: ['Enduro/terräng','Teknik','Bana/MX','Kondition','Styrka','Rörlighet/återhämtning']},
@@ -333,13 +345,14 @@ function load(){
 }
 let S = load();
 let version = (() => { try{ return JSON.parse(localStorage.getItem(KEY))?.version ?? 0; }catch(e){ return 0; } })();
-let dirty = false, pushTimer = null, pushing = false;
+let dirty = false, pushTimer = null, pushing = false, lastSaved = null;
 
 function cache(){
   localStorage.setItem(KEY, JSON.stringify({version, plan:planOf(S)}));
   localStorage.setItem(UIKEY, JSON.stringify(S.ui));
 }
-function setStatus(t){ $('#syncstatus').textContent = t; }
+function setStatus(text){ $('#syncstatus').textContent = text; }
+const savedText = () => lastSaved ? t('sync.savedAt', {when:new Date(lastSaved).toLocaleString(I18N.locale, {dateStyle:'short', timeStyle:'short'})}) : t('sync.saved');
 
 function save(){
   if(PUBLIC){ localStorage.setItem(UIKEY, JSON.stringify(S.ui)); render(); return; }
@@ -349,7 +362,7 @@ function save(){
   cache();
 }
 function schedulePush(delay = 400){
-  setStatus('Sparar…');
+  setStatus(t('sync.saving'));
   clearTimeout(pushTimer);
   pushTimer = setTimeout(push, delay);
 }
@@ -361,17 +374,17 @@ async function push(){
     if(r.status === 401){ location.href = '/login'; return; }
     if(r.status === 409){
       const d = await r.json();
-      alert('Planen har ändrats från en annan enhet. Den senaste versionen laddas, gör om din senaste ändring.');
+      alert(t('sync.conflict'));
       apply(d);
       return;
     }
     if(!r.ok) throw new Error(r.status);
     version = (await r.json()).version;
     cache();
-    setStatus(dirty ? 'Sparar…' : 'Sparat');
+    setStatus(t(dirty ? 'sync.saving' : 'sync.saved'));
   }catch(e){
     dirty = true;
-    setStatus('Kunde inte spara, försöker igen…');
+    setStatus(t('sync.retry'));
     schedulePush(5000);
   }finally{ pushing = false; }
 }
@@ -382,7 +395,8 @@ function apply(d){
   save.last = JSON.stringify(planOf(S));
   dirty = false;
   cache(); render();
-  setStatus(d.updatedAt ? 'Sparat ' + new Date(d.updatedAt).toLocaleString('sv-SE', {dateStyle:'short', timeStyle:'short'}) : '');
+  lastSaved = d.updatedAt || null;
+  setStatus(lastSaved ? savedText() : '');
 }
 async function pull(){
   if(dirty || pushing) return;
@@ -395,8 +409,8 @@ async function pull(){
     if(!PUBLIC && !d.plan && (S.comps.length || S.trainings.length)){ version = d.version || 0; dirty = true; schedulePush(0); return; }
     if(d.storage) $('#storagewarn').style.display = d.storage.persistent ? 'none' : 'block';
     if(d.version !== version || !d.plan) apply(d);
-    else setStatus('Sparat');
-  }catch(e){ setStatus('Offline, visar senast sparade kopia'); }
+    else setStatus(t('sync.saved'));
+  }catch(e){ setStatus(t('sync.offline')); }
 }
 document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') pull(); });
 
@@ -407,9 +421,9 @@ const pad = n => String(n).padStart(2,'0');
 const iso = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
 const parse = s => { const [y,m,d] = s.split('-').map(Number); return new Date(y, m-1, d); };
 const addDays = (d,n) => { const x = new Date(d); x.setDate(x.getDate()+n); return x; };
-const num = v => (Math.round((+v||0)*10)/10).toLocaleString('sv-SE');
+const num = v => (Math.round((+v||0)*10)/10).toLocaleString(I18N.locale);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const fmt = s => { const d = parse(s); return `${d.getDate()} ${MS[d.getMonth()]}`; };
+const fmt = s => { const d = parse(s); return I18N.lang === 'en' ? `${MS[d.getMonth()]} ${d.getDate()}` : `${d.getDate()} ${MS[d.getMonth()]}`; };
 const dayName = s => DAYS[(parse(s).getDay()+6)%7];
 const mondayOf = s => { const d = parse(s); return iso(addDays(d, -((d.getDay()+6)%7))); };
 const inYear = s => s && s.startsWith(YEAR+'-');
@@ -417,10 +431,10 @@ const active = c => c.status !== 'Struken';
 const deltar = c => DELTAR.has(c.status);
 const isRace = c => c.type !== 'Lager';
 function isoWeek(d){
-  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
-  const day = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - day);
-  const y0 = new Date(Date.UTC(t.getUTCFullYear(),0,1));
-  return Math.ceil(((t - y0) / 864e5 + 1) / 7);
+  const u = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  const day = u.getUTCDay() || 7; u.setUTCDate(u.getUTCDate() + 4 - day);
+  const y0 = new Date(Date.UTC(u.getUTCFullYear(),0,1));
+  return Math.ceil(((u - y0) / 864e5 + 1) / 7);
 }
 const weekOf = s => isoWeek(parse(s));
 function compDays(c){
@@ -439,23 +453,23 @@ function easter(y){
 }
 function holidays(y){
   const H = {}, add = (d,n) => H[iso(d)] = n, e = easter(y);
-  add(new Date(y,0,1),'Nyårsdagen'); add(new Date(y,0,6),'Trettondedag jul');
-  add(addDays(e,-2),'Långfredag'); add(e,'Påskdagen'); add(addDays(e,1),'Annandag påsk');
-  add(new Date(y,4,1),'Första maj'); add(addDays(e,39),'Kristi himmelsfärd'); add(addDays(e,49),'Pingstdagen');
-  add(new Date(y,5,6),'Nationaldagen');
+  add(new Date(y,0,1),t('hol.newYear')); add(new Date(y,0,6),t('hol.epiphany'));
+  add(addDays(e,-2),t('hol.goodFriday')); add(e,t('hol.easter')); add(addDays(e,1),t('hol.easterMonday'));
+  add(new Date(y,4,1),t('hol.mayDay')); add(addDays(e,39),t('hol.ascension')); add(addDays(e,49),t('hol.pentecost'));
+  add(new Date(y,5,6),t('hol.nationalDay'));
   let m = new Date(y,5,19); while(m.getDay()!==5) m = addDays(m,1);
-  add(m,'Midsommarafton'); add(addDays(m,1),'Midsommardagen');
-  let a = new Date(y,9,31); while(a.getDay()!==6) a = addDays(a,1); add(a,'Alla helgons dag');
-  add(new Date(y,11,24),'Julafton'); add(new Date(y,11,25),'Juldagen'); add(new Date(y,11,26),'Annandag jul'); add(new Date(y,11,31),'Nyårsafton');
+  add(m,t('hol.midsummerEve')); add(addDays(m,1),t('hol.midsummer'));
+  let a = new Date(y,9,31); while(a.getDay()!==6) a = addDays(a,1); add(a,t('hol.allSaints'));
+  add(new Date(y,11,24),t('hol.christmasEve')); add(new Date(y,11,25),t('hol.christmas')); add(new Date(y,11,26),t('hol.boxingDay')); add(new Date(y,11,31),t('hol.newYearsEve'));
   return H;
 }
-const HOL = holidays(YEAR);
+localize();
 
 function byDate(){
   const m = {}, push = (k,v) => (m[k] ||= []).push(v);
   // Publikt: alla tävlingar. Privat: bara de jag deltar i (eller alla, om valt).
   S.comps.filter(c => PUBLIC || deltar(c) || S.ui.showOther).forEach(c => compDays(c).forEach(k => push(k, {k:'c', x:c})));
-  S.trainings.forEach(t => push(t.date, {k:'t', x:t}));
+  S.trainings.forEach(x => push(x.date, {k:'t', x}));
   return m;
 }
 
@@ -467,10 +481,10 @@ function chip(e){
   if(e.k === 'c'){
     const c = e.x;
     const cls = PUBLIC ? '' : !active(c) ? 'struck' : deltar(c) ? '' : 'other';
-    return `<button class="chip c ${CT[c.type]?.cls||''} ${cls}" data-c="${c.id}" title="${esc(c.name)} · ${esc(CT[c.type]?.label)}${PUBLIC?'':' · '+esc(c.status)}">${esc(c.name)}</button>`;
+    return `<button class="chip c ${CT[c.type]?.cls||''} ${cls}" data-c="${c.id}" title="${esc(c.name)} · ${esc(CT[c.type]?.label)}${PUBLIC?'':' · '+esc(st(c.status))}">${esc(c.name)}</button>`;
   }
-  const t = e.x;
-  return `<button class="chip t ${t.done?'done':''}" data-t="${t.id}" title="${esc(t.type)} ${num(t.hours)} h${t.note?' · '+esc(t.note):''}">${t.done?'✓ ':''}${esc(t.type)} ${num(t.hours)}h</button>`;
+  const x = e.x;
+  return `<button class="chip t ${x.done?'done':''}" data-t="${x.id}" title="${esc(x.type)} ${num(x.hours)} h${x.note?' · '+esc(x.note):''}">${x.done?'✓ ':''}${esc(x.type)} ${num(x.hours)}h</button>`;
 }
 /* Kalenderfilter: bara visning, ändrar inget i planen. */
 /* The public calendar only shows competitions, so only the competition type filter applies there. */
@@ -484,9 +498,9 @@ function calFilter(){
 function renderCalFilters(){
   const u = calUi();
   $('#cfShow').value = u.cShow;
-  $('#cfCt').innerHTML = `<option value="">Alla tävlingstyper</option>` + Object.entries(CT).map(([k,v]) => `<option value="${k}" ${u.cCt===k?'selected':''}>${v.label}</option>`).join('');
-  const types = [...new Set([...S.settings.types, ...S.trainings.map(t => t.type)])].filter(Boolean);
-  $('#cfTt').innerHTML = `<option value="">Alla träningstyper</option>` + types.map(t => `<option ${u.cTt===t?'selected':''}>${esc(t)}</option>`).join('');
+  $('#cfCt').innerHTML = `<option value="">${t('cal.allCompTypes')}</option>` + Object.entries(CT).map(([k,v]) => `<option value="${k}" ${u.cCt===k?'selected':''}>${v.label}</option>`).join('');
+  const types = [...new Set([...S.settings.types, ...S.trainings.map(x => x.type)])].filter(Boolean);
+  $('#cfTt').innerHTML = `<option value="">${t('cal.allTrainTypes')}</option>` + types.map(x => `<option ${u.cTt===x?'selected':''}>${esc(x)}</option>`).join('');
   $('#cfTs').value = u.cTs;
   $('#cfCt').style.display = u.cShow === 't' ? 'none' : '';
   $('#cfTs').style.display = $('#cfTt').style.display = u.cShow === 'c' ? 'none' : '';
@@ -498,9 +512,9 @@ function renderCal(){
   $('#showOther').checked = S.ui.showOther;
   renderCalFilters();
   el.className = 'cal' + (wk ? ' wkonly' : '') + (PUBLIC ? ' notrain' : '');
-  $('#callegend').innerHTML = Object.values(CT).map(t => `<span class="${t.cls}"><i class="sw"></i>${t.label}</span>`).join('') +
-    (PUBLIC ? '' : `<span><i style="border:1px dashed var(--text2)"></i>Träningspass</span>`) + `<span style="color:var(--red)">Röd dag</span>`;
-  let h = '<div class="ch">Vecka</div>' + (wk ? DAYS.slice(5) : DAYS).map((d,i) => `<div class="ch ${(wk||i>=5)?'we':''}">${d}</div>`).join('') + (PUBLIC ? '' : '<div class="ch" style="text-align:right">Träning</div>');
+  $('#callegend').innerHTML = Object.values(CT).map(c => `<span class="${c.cls}"><i class="sw"></i>${c.label}</span>`).join('') +
+    (PUBLIC ? '' : `<span><i style="border:1px dashed var(--text2)"></i>${t('cal.legendTraining')}</span>`) + `<span style="color:var(--red)">${t('cal.legendHoliday')}</span>`;
+  let h = `<div class="ch">${t('cal.week')}</div>` + (wk ? DAYS.slice(5) : DAYS).map((d,i) => `<div class="ch ${(wk||i>=5)?'we':''}">${d}</div>`).join('') + (PUBLIC ? '' : `<div class="ch" style="text-align:right">${t('cal.training')}</div>`);
   let mon = parse(YEAR+'-01-01'); while(mon.getDay()!==1) mon = addDays(mon,-1);
   const last = parse(YEAR+'-12-31'); let lm = null;
   for(; mon <= last; mon = addDays(mon,7)){
@@ -509,7 +523,7 @@ function renderCal(){
     if(key !== lm){ lm = key; h += `<div class="cm">${MONTHS[ref.getMonth()]}</div>`; }
     let pl = 0, dn = 0;
     for(let i=0;i<7;i++) (idx[iso(addDays(mon,i))]||[]).forEach(e => { if(e.k==='t' && (S.ui.cTt==='' || e.x.type===S.ui.cTt)){ pl += +e.x.hours||0; if(e.x.done) dn += +e.x.hours||0; } });
-    h += `<div class="wn">v.${isoWeek(mon)}</div>`;
+    h += `<div class="wn">${t('weekShort', {n:isoWeek(mon)})}</div>`;
     for(let i = wk?5:0; i<7; i++){
       const d = addDays(mon,i), k = iso(d), out = d.getFullYear()!==YEAR, hol = HOL[k];
       const items = (idx[k]||[]).filter(keep).sort((a,b) => a.k===b.k ? 0 : a.k==='c' ? -1 : 1);
@@ -530,8 +544,8 @@ $('#cal').addEventListener('click', ev => {
   if(ev.target.closest('[data-c],[data-t]')) return;
   const d = ev.target.closest('.day'); if(!d) return;
   if(PUBLIC){
-    dlg.innerHTML = `<form method="dialog"><h2>Kalendern är skrivskyddad</h2><p class="sub" style="color:var(--text2)">Logga in för att lägga till eller ändra tävlingar och träningspass.</p>
-      <div class="btns"><span class="sp"></span><button>Stäng</button><a class="btn" style="background:var(--accent);border-color:var(--accent);color:#fff;text-decoration:none" href="/login">Logga in</a></div></form>`;
+    dlg.innerHTML = `<form method="dialog"><h2>${t('cal.readonlyTitle')}</h2><p class="sub" style="color:var(--text2)">${t('cal.readonlyText')}</p>
+      <div class="btns"><span class="sp"></span><button>${t('dlg.close')}</button><a class="btn" style="background:var(--accent);border-color:var(--accent);color:#fff;text-decoration:none" href="/login">${t('login')}</a></div></form>`;
     dlg.showModal(); return;
   }
   openAdd(d.dataset.date);
@@ -546,7 +560,7 @@ function showForm(html, onSave, onDel, extra = {}){
   dlg.querySelectorAll('[data-act]').forEach(b => b.onclick = () => {
     const a = b.dataset.act;
     if(a === 'cancel') dlg.close();
-    else if(a === 'del'){ if(confirm('Ta bort?')){ onDel(); dlg.close(); save(); } }
+    else if(a === 'del'){ if(confirm(t('dlg.confirmDelete'))){ onDel(); dlg.close(); save(); } }
     else if(extra[a]) extra[a]();
   });
   if(!dlg.open) dlg.showModal();
@@ -554,48 +568,48 @@ function showForm(html, onSave, onDel, extra = {}){
 }
 const typeOpts = cur => {
   const list = S.settings.types.slice(); if(cur && !list.includes(cur)) list.push(cur);
-  return list.map(t => `<option ${t===cur?'selected':''}>${esc(t)}</option>`).join('');
+  return list.map(x => `<option ${x===cur?'selected':''}>${esc(x)}</option>`).join('');
 };
-const seg = kind => `<div class="seg"><button type="button" data-act="kc" class="${kind==='c'?'on':''}">Tävling / event</button><button type="button" data-act="kt" class="${kind==='t'?'on':''}">Träningspass</button></div>`;
-const btns = isNew => `<div class="btns">${isNew?'':'<button type="button" class="danger" data-act="del">Ta bort</button>'}<span class="sp"></span><button type="button" data-act="cancel">Avbryt</button><button class="primary">Spara</button></div>`;
+const seg = kind => `<div class="seg"><button type="button" data-act="kc" class="${kind==='c'?'on':''}">${t('dlg.comp')}</button><button type="button" data-act="kt" class="${kind==='t'?'on':''}">${t('dlg.training')}</button></div>`;
+const btns = isNew => `<div class="btns">${isNew?'':`<button type="button" class="danger" data-act="del">${t('dlg.delete')}</button>`}<span class="sp"></span><button type="button" data-act="cancel">${t('dlg.cancel')}</button><button class="primary">${t('dlg.save')}</button></div>`;
 
 function compFormHTML(c, isNew, withSeg){
-  return `<form>${withSeg?seg('c'):''}<h2>${isNew?'Ny tävling / event':'Redigera tävling / event'}</h2>
-  <label>Namn<input name="name" required value="${esc(c.name)}" placeholder="t.ex. SM-deltävling 1"></label>
+  return `<form>${withSeg?seg('c'):''}<h2>${t(isNew?'dlg.newComp':'dlg.editComp')}</h2>
+  <label>${t('dlg.name')}<input name="name" required value="${esc(c.name)}" placeholder="${esc(t('dlg.namePlaceholder'))}"></label>
   <div class="row">
-    <label>Typ<select name="type">${Object.entries(CT).map(([k,v]) => `<option value="${k}" ${c.type===k?'selected':''}>${v.label}</option>`).join('')}</select></label>
-    <label>Status<select name="status">${STATUSES.map(s => `<option ${c.status===s?'selected':''}>${s}</option>`).join('')}</select></label>
+    <label>${t('dlg.type')}<select name="type">${Object.entries(CT).map(([k,v]) => `<option value="${k}" ${c.type===k?'selected':''}>${v.label}</option>`).join('')}</select></label>
+    <label>${t('dlg.status')}<select name="status">${stOpts(c.status)}</select></label>
   </div>
   <div class="row">
-    <label>Från<input type="date" name="date" required min="${YEAR}-01-01" max="${YEAR}-12-31" value="${c.date||''}"></label>
-    <label>Till (om flera dagar)<input type="date" name="end" min="${YEAR}-01-01" max="${YEAR}-12-31" value="${c.end||''}"></label>
+    <label>${t('dlg.from')}<input type="date" name="date" required min="${YEAR}-01-01" max="${YEAR}-12-31" value="${c.date||''}"></label>
+    <label>${t('dlg.toMulti')}<input type="date" name="end" min="${YEAR}-01-01" max="${YEAR}-12-31" value="${c.end||''}"></label>
   </div>
   <div class="row">
-    <label>Plats<input name="place" value="${esc(c.place)}"></label>
-    <label>Körtid (h, valfritt)<input type="number" name="hours" min="0" step="0.5" value="${c.hours??''}"></label>
+    <label>${t('dlg.place')}<input name="place" value="${esc(c.place)}"></label>
+    <label>${t('dlg.raceHours')}<input type="number" name="hours" min="0" step="0.5" value="${c.hours??''}"></label>
   </div>
-  <label>Anteckning / resultat<textarea name="note" rows="3">${esc(c.note)}</textarea></label>
+  <label>${t('dlg.noteResult')}<textarea name="note" rows="3">${esc(c.note)}</textarea></label>
   ${btns(isNew)}</form>`;
 }
-function trainFormHTML(t, isNew, withSeg){
-  const series = t.seriesId ? S.trainings.filter(x => x.seriesId === t.seriesId) : [];
-  const open = series.filter(x => !x.done && x.date >= t.date).length;
-  return `<form>${withSeg?seg('t'):''}<h2>${isNew?'Nytt träningspass':'Redigera träningspass'}</h2>
+function trainFormHTML(tr, isNew, withSeg){
+  const series = tr.seriesId ? S.trainings.filter(x => x.seriesId === tr.seriesId) : [];
+  const open = series.filter(x => !x.done && x.date >= tr.date).length;
+  return `<form>${withSeg?seg('t'):''}<h2>${t(isNew?'dlg.newTraining':'dlg.editTraining')}</h2>
   <div class="row">
-    <label>Datum<input type="date" name="date" required min="${YEAR}-01-01" max="${YEAR}-12-31" value="${t.date||''}"></label>
-    <label>Typ<select name="type">${typeOpts(t.type)}</select></label>
-    <label>Timmar<input type="number" name="hours" required min="0" step="0.25" value="${t.hours ?? 1.5}"></label>
+    <label>${t('dlg.date')}<input type="date" name="date" required min="${YEAR}-01-01" max="${YEAR}-12-31" value="${tr.date||''}"></label>
+    <label>${t('dlg.type')}<select name="type">${typeOpts(tr.type)}</select></label>
+    <label>${t('dlg.hours')}<input type="number" name="hours" required min="0" step="0.25" value="${tr.hours ?? 1.5}"></label>
   </div>
-  <label class="chk"><input type="checkbox" name="done" ${t.done?'checked':''}> Genomfört</label>
-  <label>Anteckning<textarea name="note" rows="2">${esc(t.note)}</textarea></label>
-  ${series.length>1 ? `<p class="legend">Ingår i en serie med ${series.length} pass. <button type="button" class="ghost danger" data-act="delseries">Ta bort detta och kommande ej genomförda (${open})</button></p>` : ''}
+  <label class="chk"><input type="checkbox" name="done" ${tr.done?'checked':''}> ${t('dlg.done')}</label>
+  <label>${t('dlg.note')}<textarea name="note" rows="2">${esc(tr.note)}</textarea></label>
+  ${series.length>1 ? `<p class="legend">${t('dlg.series', {n:series.length})} <button type="button" class="ghost danger" data-act="delseries">${t('dlg.deleteSeries', {n:open})}</button></p>` : ''}
   ${btns(isNew)}</form>`;
 }
 function showComp(c){
   dlg.innerHTML = `<form method="dialog"><h2>${esc(c.name)}</h2>
-    <p><span class="tag ${CT[c.type]?.cls}"><i></i>${CT[c.type]?.label||''}</span>${c.status?` <span class="badge ${c.status==='Anmäld'?'anm':''}">${esc(c.status)}</span>`:''}</p>
-    <p>${dayName(c.date)} ${dateRange(c)} · vecka ${weekOf(c.date)}${c.place?` · ${esc(c.place)}`:''}</p>
-    <div class="btns"><span class="sp"></span><button class="primary">Stäng</button></div></form>`;
+    <p><span class="tag ${CT[c.type]?.cls}"><i></i>${CT[c.type]?.label||''}</span>${c.status?` <span class="badge ${c.status==='Anmäld'?'anm':''}">${esc(st(c.status))}</span>`:''}</p>
+    <p>${dayName(c.date)} ${dateRange(c)} · ${t('dlg.week', {n:weekOf(c.date)})}${c.place?` · ${esc(c.place)}`:''}</p>
+    <div class="btns"><span class="sp"></span><button class="primary">${t('dlg.close')}</button></div></form>`;
   dlg.showModal();
 }
 function editComp(id){
@@ -608,9 +622,9 @@ function cleanComp(o){
 }
 function cleanTrain(o){ return {date:o.date, type:o.type, hours:+o.hours||0, done:!!o.done, note:o.note.trim()}; }
 function editTrain(id){
-  const t = S.trainings.find(x => x.id===id); if(!t || PUBLIC) return;
-  showForm(trainFormHTML(t,false), o => Object.assign(t, cleanTrain(o)), () => S.trainings = S.trainings.filter(x => x !== t), {
-    delseries(){ if(confirm('Ta bort detta pass och alla kommande ej genomförda pass i serien?')){ S.trainings = S.trainings.filter(x => !(x.seriesId===t.seriesId && !x.done && x.date >= t.date)); dlg.close(); save(); } }
+  const tr = S.trainings.find(x => x.id===id); if(!tr || PUBLIC) return;
+  showForm(trainFormHTML(tr,false), o => Object.assign(tr, cleanTrain(o)), () => S.trainings = S.trainings.filter(x => x !== tr), {
+    delseries(){ if(confirm(t('dlg.confirmDeleteSeries'))){ S.trainings = S.trainings.filter(x => !(x.seriesId===tr.seriesId && !x.done && x.date >= tr.date)); dlg.close(); save(); } }
   });
 }
 function openAdd(date, kind, status = 'Planerad'){
@@ -622,8 +636,8 @@ function openAdd(date, kind, status = 'Planerad'){
 }
 document.addEventListener('click', ev => {
   if(ev.target.closest('dialog')) return;
-  const c = ev.target.closest('[data-c]'), t = ev.target.closest('[data-t]');
-  if(c) editComp(c.dataset.c); else if(t) editTrain(t.dataset.t);
+  const c = ev.target.closest('[data-c]'), tr = ev.target.closest('[data-t]');
+  if(c) editComp(c.dataset.c); else if(tr) editTrain(tr.dataset.t);
 });
 // Från tävlingslistan läggs nya tävlingar in i katalogen (Idé). Bocka i Deltar
 // för att ta med dem i träningskalendern. Från kalendern blir de Planerad.
@@ -636,7 +650,7 @@ $('#addTrain').onclick = () => {
 /* ---------- tävlingar ---------- */
 function renderComps(){
   const f = S.ui.ct;
-  $('#ctFilter').innerHTML = `<option value="">Alla typer</option>` + Object.entries(CT).map(([k,v]) => `<option value="${k}" ${f===k?'selected':''}>${v.label}</option>`).join('');
+  $('#ctFilter').innerHTML = `<option value="">${t('comps.allTypes')}</option>` + Object.entries(CT).map(([k,v]) => `<option value="${k}" ${f===k?'selected':''}>${v.label}</option>`).join('');
   const act = S.comps.filter(deltar);
   const races = act.filter(isRace);
   $('#onlyMine').checked = S.ui.onlyMine;
@@ -644,12 +658,12 @@ function renderComps(){
   $('#compkpis').innerHTML = Object.entries(CT).map(([k,v]) => {
     const n = act.filter(c => c.type===k).length;
     return `<div class="kpi ${v.cls}"><div class="l"><span class="tag"><i></i>${v.label}</span></div><div class="v">${n}</div></div>`;
-  }).join('') + `<div class="kpi"><div class="l">Tävlingsdagar, de jag deltar i</div><div class="v">${raceDays}</div><div class="s">${races.filter(c=>c.status==='Anmäld').length} anmälda</div></div>`;
+  }).join('') + `<div class="kpi"><div class="l">${t('comps.raceDays')}</div><div class="v">${raceDays}</div><div class="s">${t('comps.registered', {n:races.filter(c=>c.status==='Anmäld').length})}</div></div>`;
 
   const list = S.comps.filter(c => (!f || c.type===f) && (!S.ui.onlyMine || deltar(c))).sort((a,b) => a.date.localeCompare(b.date));
-  if(!list.length){ $('#comptable').innerHTML = `<tr><td class="empty-note">Inga tävlingar inlagda än. Börja med SM-deltävlingarna och fyll sedan på med lokala tävlingar.</td></tr>`; return; }
+  if(!list.length){ $('#comptable').innerHTML = `<tr><td class="empty-note">${t('comps.empty')}</td></tr>`; return; }
   const sortedRaces = races.slice().sort((a,b) => a.date.localeCompare(b.date));
-  let h = `<thead><tr><th>Deltar</th><th>Datum</th><th>V.</th><th>Namn</th><th>Typ</th><th>Plats</th><th>Status</th><th class="num">Körtid</th><th class="num">Sedan förra</th></tr></thead><tbody>`;
+  let h = `<thead><tr><th>${t('comps.colJoin')}</th><th>${t('comps.colDate')}</th><th>${t('comps.colWeek')}</th><th>${t('comps.colName')}</th><th>${t('comps.colType')}</th><th>${t('comps.colPlace')}</th><th>${t('comps.colStatus')}</th><th class="num">${t('comps.colHours')}</th><th class="num">${t('comps.colGap')}</th></tr></thead><tbody>`;
   let lm = -1;
   for(const c of list){
     const m = parse(c.date).getMonth();
@@ -658,16 +672,16 @@ function renderComps(){
     let gap = '';
     if(deltar(c) && isRace(c)){
       const i = sortedRaces.indexOf(c);
-      if(i > 0){ const dd = Math.round((parse(c.date) - parse(sortedRaces[i-1].end||sortedRaces[i-1].date)) / 864e5); gap = dd >= 14 ? `${Math.round(dd/7)} v` : `${dd} d`; }
+      if(i > 0){ const dd = Math.round((parse(c.date) - parse(sortedRaces[i-1].end||sortedRaces[i-1].date)) / 864e5); gap = dd >= 14 ? t('comps.gapWeeks', {n:Math.round(dd/7)}) : t('comps.gapDays', {n:dd}); }
     }
     h += `<tr data-c="${c.id}" class="${!active(c)?'struck':deltar(c)?'':'other'}">
-      <td class="dl"><input type="checkbox" data-deltar="${c.id}" ${deltar(c)?'checked':''} aria-label="Deltar" title="Deltar"></td>
+      <td class="dl"><input type="checkbox" data-deltar="${c.id}" ${deltar(c)?'checked':''} aria-label="${t('comps.colJoin')}" title="${t('comps.colJoin')}"></td>
       <td style="white-space:nowrap">${dayName(c.date)} ${dateRange(c)}${HOL[c.date]?` <span class="warn" style="color:var(--red)">${HOL[c.date]}</span>`:''}</td>
       <td>${weekOf(c.date)}</td>
-      <td><b>${esc(c.name)}</b>${clash && clash.length ? `<div class="warn">⚠ Samma vecka som ${esc(clash.join(', '))}</div>` : ''}${c.note?`<div class="legend">${esc(c.note)}</div>`:''}</td>
+      <td><b>${esc(c.name)}</b>${clash && clash.length ? `<div class="warn">${t('comps.sameWeek', {names:esc(clash.join(', '))})}</div>` : ''}${c.note?`<div class="legend">${esc(c.note)}</div>`:''}</td>
       <td><span class="tag ${CT[c.type]?.cls}"><i></i>${CT[c.type]?.label||''}</span></td>
       <td>${esc(c.place)}</td>
-      <td><span class="badge ${c.status==='Anmäld'?'anm':''}">${esc(c.status)}</span></td>
+      <td><span class="badge ${c.status==='Anmäld'?'anm':''}">${esc(st(c.status))}</span></td>
       <td class="num">${c.hours!==''&&c.hours!=null?num(c.hours)+' h':''}</td>
       <td class="num">${gap}</td></tr>`;
   }
@@ -679,18 +693,22 @@ $('#onlyMine').onchange = e => { S.ui.onlyMine = e.target.checked; save(); };
 $('#comptable').addEventListener('click', e => { if(e.target.dataset?.deltar) e.stopPropagation(); });
 $('#comptable').addEventListener('change', e => {
   const c = S.comps.find(x => x.id === e.target.dataset?.deltar); if(!c) return;
-  if(!e.target.checked && ['Anmäld','Genomförd'].includes(c.status) && !confirm(`${c.name} är ${c.status.toLowerCase()}. Ta bort den ur träningskalendern ändå?`)){ e.target.checked = true; return; }
+  if(!e.target.checked && ['Anmäld','Genomförd'].includes(c.status) && !confirm(t('comps.confirmLeave', {name:c.name, status:st(c.status).toLowerCase()}))){ e.target.checked = true; return; }
   c.status = e.target.checked ? 'Planerad' : 'Idé';
   save();
 });
 
 /* ---------- träning ---------- */
-const WD = [[1,'Mån'],[2,'Tis'],[3,'Ons'],[4,'Tor'],[5,'Fre'],[6,'Lör'],[0,'Sön']];
-$('#wdboxes').innerHTML = WD.map(([v,l]) => `<label><input type="checkbox" name="wd" value="${v}">${l}</label>`).join('');
+// Weekday checkboxes, Monday first. Rebuilt on language change, keeping the ticks.
+function renderWeekdays(){
+  const on = new Set([...document.querySelectorAll('#wdboxes input:checked')].map(i => i.value));
+  $('#wdboxes').innerHTML = [1,2,3,4,5,6,0].map((v,i) => `<label><input type="checkbox" name="wd" value="${v}" ${on.has(String(v))?'checked':''}>${DAYS[i]}</label>`).join('');
+}
+renderWeekdays();
 $('#frec').onsubmit = e => {
   e.preventDefault();
   const fd = new FormData(e.target), wds = fd.getAll('wd').map(Number);
-  if(!wds.length){ $('#recmsg').textContent = 'Välj minst en veckodag.'; return; }
+  if(!wds.length){ $('#recmsg').textContent = t('train.pickDay'); return; }
   const from = parse(fd.get('from')), to = parse(fd.get('to'));
   const busy = new Set(S.comps.filter(deltar).flatMap(compDays));
   const seriesId = uid(); let n = 0;
@@ -702,50 +720,50 @@ $('#frec').onsubmit = e => {
     S.trainings.push({id:uid(), seriesId, date:k, type:fd.get('type'), hours:+fd.get('hours'), done:false, note:''}); n++;
   }
   save();
-  $('#recmsg').textContent = `Skapade ${n} pass (${num(n*+fd.get('hours'))} h).`;
+  $('#recmsg').textContent = t('train.created', {n, h:num(n*+fd.get('hours'))});
 };
 function renderTrain(){
   document.querySelectorAll('.typesel').forEach(s => { const v = s.value; s.innerHTML = typeOpts(); if(v) s.value = v; });
-  $('#tfMonth').innerHTML = `<option value="">Hela året</option>` + MONTHS.map((m,i) => `<option value="${i}" ${S.ui.tm===String(i)?'selected':''}>${m[0].toUpperCase()+m.slice(1)}</option>`).join('');
+  $('#tfMonth').innerHTML = `<option value="">${t('train.wholeYear')}</option>` + MONTHS.map((m,i) => `<option value="${i}" ${S.ui.tm===String(i)?'selected':''}>${m[0].toUpperCase()+m.slice(1)}</option>`).join('');
   $('#tfStatus').value = S.ui.ts;
-  const types = [...new Set([...S.settings.types, ...S.trainings.map(t => t.type)])];
-  $('#tfType').innerHTML = `<option value="">Alla typer</option>` + types.map(t => `<option ${S.ui.tt===t?'selected':''}>${esc(t)}</option>`).join('');
+  const types = [...new Set([...S.settings.types, ...S.trainings.map(x => x.type)])];
+  $('#tfType').innerHTML = `<option value="">${t('train.allTypes')}</option>` + types.map(x => `<option ${S.ui.tt===x?'selected':''}>${esc(x)}</option>`).join('');
 
-  const list = S.trainings.filter(t =>
-    inYear(t.date) &&
-    (S.ui.tm==='' || parse(t.date).getMonth()===+S.ui.tm) &&
-    (S.ui.ts==='' || (S.ui.ts==='done') === !!t.done) &&
-    (S.ui.tt==='' || t.type===S.ui.tt)
+  const list = S.trainings.filter(x =>
+    inYear(x.date) &&
+    (S.ui.tm==='' || parse(x.date).getMonth()===+S.ui.tm) &&
+    (S.ui.ts==='' || (S.ui.ts==='done') === !!x.done) &&
+    (S.ui.tt==='' || x.type===S.ui.tt)
   ).sort((a,b) => a.date.localeCompare(b.date));
-  const pl = list.reduce((s,t) => s + (+t.hours||0), 0), dn = list.filter(t=>t.done).reduce((s,t) => s + (+t.hours||0), 0);
-  $('#tsum').innerHTML = `${list.length} pass · <b style="color:var(--text)">${num(dn)}</b> av ${num(pl)} h genomförda`;
-  if(!list.length){ $('#tlist').innerHTML = `<div class="card empty-note">Inga pass att visa. Lägg in återkommande kvälls- och helgpass ovan, eller klicka på en dag i kalendern.</div>`; return; }
+  const pl = list.reduce((s,x) => s + (+x.hours||0), 0), dn = list.filter(x=>x.done).reduce((s,x) => s + (+x.hours||0), 0);
+  $('#tsum').innerHTML = t('train.sum', {n:list.length, done:num(dn), total:num(pl)});
+  if(!list.length){ $('#tlist').innerHTML = `<div class="card empty-note">${t('train.empty')}</div>`; return; }
   const groups = {};
-  list.forEach(t => (groups[mondayOf(t.date)] ||= []).push(t));
+  list.forEach(x => (groups[mondayOf(x.date)] ||= []).push(x));
   const busy = byDate();
   $('#tlist').innerHTML = Object.entries(groups).map(([mon, ts]) => {
-    const p = ts.reduce((s,t) => s + (+t.hours||0), 0), d = ts.filter(t=>t.done).reduce((s,t) => s + (+t.hours||0), 0);
+    const p = ts.reduce((s,x) => s + (+x.hours||0), 0), d = ts.filter(x=>x.done).reduce((s,x) => s + (+x.hours||0), 0);
     const comps = [...new Set(Array.from({length:7}, (_,i) => busy[iso(addDays(parse(mon),i))]||[]).flat().filter(e => e.k==='c' && deltar(e.x)).map(e => e.x.name))];
-    return `<div class="wk"><div class="wkh"><b>v.${weekOf(mon)}</b><span>${fmt(mon)} – ${fmt(iso(addDays(parse(mon),6)))}</span>
+    return `<div class="wk"><div class="wkh"><b>${t('weekShort', {n:weekOf(mon)})}</b><span>${fmt(mon)} – ${fmt(iso(addDays(parse(mon),6)))}</span>
       ${comps.length?`<span class="legend">🏁 ${esc(comps.join(', '))}</span>`:''}<span class="sp"></span>
-      <span>${num(d)} / ${num(p)} h</span>${ts.some(t=>!t.done)?`<button class="ghost" data-weekdone="${mon}">Bocka av veckan</button>`:''}</div>
-      ${ts.map(t => `<div class="trow ${t.done?'done':''}">
-        <input type="checkbox" data-toggle="${t.id}" ${t.done?'checked':''} aria-label="Genomfört">
-        <span class="d">${dayName(t.date)} ${fmt(t.date)}${HOL[t.date]?' <span style="color:var(--red)">●</span>':''}</span>
-        <span class="ty">${esc(t.type)}</span><span class="h">${num(t.hours)} h</span>
-        <span class="nt">${esc(t.note)}</span><button class="ghost" data-t="${t.id}">Ändra</button></div>`).join('')}</div>`;
+      <span>${num(d)} / ${num(p)} h</span>${ts.some(x=>!x.done)?`<button class="ghost" data-weekdone="${mon}">${t('train.weekDone')}</button>`:''}</div>
+      ${ts.map(x => `<div class="trow ${x.done?'done':''}">
+        <input type="checkbox" data-toggle="${x.id}" ${x.done?'checked':''} aria-label="${t('train.doneLabel')}">
+        <span class="d">${dayName(x.date)} ${fmt(x.date)}${HOL[x.date]?' <span style="color:var(--red)">●</span>':''}</span>
+        <span class="ty">${esc(x.type)}</span><span class="h">${num(x.hours)} h</span>
+        <span class="nt">${esc(x.note)}</span><button class="ghost" data-t="${x.id}">${t('train.edit')}</button></div>`).join('')}</div>`;
   }).join('');
 }
 ['tfMonth','tfStatus','tfType'].forEach((id,i) => $('#'+id).onchange = e => { S.ui[['tm','ts','tt'][i]] = e.target.value; save(); });
 document.addEventListener('change', e => {
   const id = e.target.dataset?.toggle; if(!id) return;
-  const t = S.trainings.find(x => x.id===id); if(t){ t.done = e.target.checked; save(); }
+  const tr = S.trainings.find(x => x.id===id); if(tr){ tr.done = e.target.checked; save(); }
 });
 document.addEventListener('click', e => {
   const mon = e.target.dataset?.weekdone; if(!mon) return;
   const end = iso(addDays(parse(mon),6));
-  S.trainings.forEach(t => {
-    if(t.date >= mon && t.date <= end && (S.ui.tt==='' || t.type===S.ui.tt)) t.done = true;
+  S.trainings.forEach(x => {
+    if(x.date >= mon && x.date <= end && (S.ui.tt==='' || x.type===S.ui.tt)) x.done = true;
   });
   save();
 });
@@ -753,25 +771,25 @@ document.addEventListener('click', e => {
 /* ---------- översikt ---------- */
 function monthData(){
   const M = Array.from({length:12}, (_,i) => ({pl:0, dn:0, n:0, comps:0, ch:0, tgt:S.settings.weeklyTarget * new Date(YEAR,i+1,0).getDate() / 7}));
-  S.trainings.forEach(t => { if(!inYear(t.date)) return; const m = M[parse(t.date).getMonth()]; m.pl += +t.hours||0; m.n++; if(t.done) m.dn += +t.hours||0; });
+  S.trainings.forEach(x => { if(!inYear(x.date)) return; const m = M[parse(x.date).getMonth()]; m.pl += +x.hours||0; m.n++; if(x.done) m.dn += +x.hours||0; });
   S.comps.filter(deltar).forEach(c => { if(!inYear(c.date)) return; const m = M[parse(c.date).getMonth()]; if(isRace(c)) m.comps++; m.ch += +c.hours||0; });
   return M;
 }
 function renderOverview(){
-  const M = monthData(), yr = S.trainings.filter(t => inYear(t.date));
+  const M = monthData(), yr = S.trainings.filter(x => inYear(x.date));
   const pl = M.reduce((s,m) => s+m.pl, 0), dn = M.reduce((s,m) => s+m.dn, 0), goal = S.settings.weeklyTarget * 52;
   const act = S.comps.filter(c => deltar(c) && inYear(c.date)), races = act.filter(isRace);
   const today = iso(new Date());
-  const due = yr.filter(t => t.date < today);
-  const dueH = due.reduce((s,t)=>s+(+t.hours||0),0), dueDone = due.filter(t=>t.done).reduce((s,t)=>s+(+t.hours||0),0);
+  const due = yr.filter(x => x.date < today);
+  const dueH = due.reduce((s,x)=>s+(+x.hours||0),0), dueDone = due.filter(x=>x.done).reduce((s,x)=>s+(+x.hours||0),0);
   const raceH = act.reduce((s,c) => s + (+c.hours||0), 0);
   const cnt = k => races.filter(c => c.type===k).length;
   $('#kpis').innerHTML = `
-    <div class="kpi"><div class="l">Planerad träning</div><div class="v">${num(pl)} h</div><div class="s">${yr.length} pass · snitt ${num(pl/52)} h/vecka</div></div>
-    <div class="kpi"><div class="l">Genomförd träning</div><div class="v">${num(dn)} h</div><div class="s">${pl?Math.round(dn/pl*100):0} % av planerat${due.length?` · ${dueH?Math.round(dueDone/dueH*100):0} % av passen hittills`:''}</div></div>
-    <div class="kpi"><div class="l">Årsmål (${num(S.settings.weeklyTarget)} h/vecka)</div><div class="v">${num(goal)} h</div><div class="s">Planen täcker ${goal?Math.round(pl/goal*100):0} % av målet</div></div>
-    <div class="kpi"><div class="l">Tävlingar</div><div class="v">${races.length}</div><div class="s">SM ${cnt('SM')} · lokala ${cnt('Lokal')} · klassiker ${cnt('Klassiker')} · andra ${cnt('Annan')}</div></div>
-    <div class="kpi"><div class="l">Läger / träningshelger</div><div class="v">${act.filter(c=>c.type==='Lager').length}</div><div class="s">${raceH?`Körtid tävling/läger ${num(raceH)} h`:'Ange körtid på eventen för att räkna in den'}</div></div>`;
+    <div class="kpi"><div class="l">${t('ov.kpiPlanned')}</div><div class="v">${num(pl)} h</div><div class="s">${t('ov.kpiPlannedSub', {n:yr.length, avg:num(pl/52)})}</div></div>
+    <div class="kpi"><div class="l">${t('ov.kpiDone')}</div><div class="v">${num(dn)} h</div><div class="s">${t('ov.kpiDoneSub', {pct:pl?Math.round(dn/pl*100):0})}${due.length?t('ov.kpiDoneSoFar', {pct:dueH?Math.round(dueDone/dueH*100):0}):''}</div></div>
+    <div class="kpi"><div class="l">${t('ov.kpiGoal', {h:num(S.settings.weeklyTarget)})}</div><div class="v">${num(goal)} h</div><div class="s">${t('ov.kpiGoalSub', {pct:goal?Math.round(pl/goal*100):0})}</div></div>
+    <div class="kpi"><div class="l">${t('ov.kpiComps')}</div><div class="v">${races.length}</div><div class="s">${t('ov.kpiCompsSub', {sm:cnt('SM'), lokal:cnt('Lokal'), klassiker:cnt('Klassiker'), annan:cnt('Annan')})}</div></div>
+    <div class="kpi"><div class="l">${t('ov.kpiCamps')}</div><div class="v">${act.filter(c=>c.type==='Lager').length}</div><div class="s">${raceH?t('ov.kpiCampsHours', {h:num(raceH)}):t('ov.kpiCampsHint')}</div></div>`;
 
   // stapeldiagram
   const max = Math.max(1, ...M.flatMap(m => [m.pl, m.dn, m.tgt]));
@@ -791,34 +809,34 @@ function renderOverview(){
     const m = M[+g.dataset.m];
     g.onmousemove = e => {
       tip.innerHTML = `<b>${MONTHS[+g.dataset.m]}</b>
-        <div><span><i style="background:var(--s1)"></i>Planerat</span><span>${num(m.pl)} h (${m.n} pass)</span></div>
-        <div><span><i style="background:var(--s2)"></i>Genomfört</span><span>${num(m.dn)} h</span></div>
-        <div><span>Mål</span><span>${num(m.tgt)} h</span></div>
-        <div><span>Tävlingar</span><span>${m.comps}</span></div>`;
+        <div><span><i style="background:var(--s1)"></i>${t('ov.planned')}</span><span>${t('ov.tipPlanned', {h:num(m.pl), n:m.n})}</span></div>
+        <div><span><i style="background:var(--s2)"></i>${t('ov.done')}</span><span>${num(m.dn)} h</span></div>
+        <div><span>${t('ov.goal')}</span><span>${num(m.tgt)} h</span></div>
+        <div><span>${t('ov.comps')}</span><span>${m.comps}</span></div>`;
       tip.style.display = 'block';
       const x = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8);
       tip.style.left = x + 'px'; tip.style.top = (e.clientY + 14) + 'px';
     };
     g.onmouseleave = () => tip.style.display = 'none';
   });
-  $('#mtable').innerHTML = `<table><thead><tr><th>Månad</th><th class="num">Pass</th><th class="num">Planerat</th><th class="num">Genomfört</th><th class="num">Mål</th><th class="num">Tävlingar</th></tr></thead><tbody>
+  $('#mtable').innerHTML = `<table><thead><tr><th>${t('ov.month')}</th><th class="num">${t('ov.sessions')}</th><th class="num">${t('ov.planned')}</th><th class="num">${t('ov.done')}</th><th class="num">${t('ov.goal')}</th><th class="num">${t('ov.comps')}</th></tr></thead><tbody>
     ${M.map((m,i) => `<tr><td style="text-transform:capitalize">${MONTHS[i]}</td><td class="num">${m.n}</td><td class="num">${num(m.pl)} h</td><td class="num">${num(m.dn)} h</td><td class="num">${num(m.tgt)} h</td><td class="num">${m.comps}</td></tr>`).join('')}
-    <tr><td><b>Totalt</b></td><td class="num"><b>${yr.length}</b></td><td class="num"><b>${num(pl)} h</b></td><td class="num"><b>${num(dn)} h</b></td><td class="num"><b>${num(goal)} h</b></td><td class="num"><b>${races.length}</b></td></tr></tbody></table>`;
+    <tr><td><b>${t('ov.total')}</b></td><td class="num"><b>${yr.length}</b></td><td class="num"><b>${num(pl)} h</b></td><td class="num"><b>${num(dn)} h</b></td><td class="num"><b>${num(goal)} h</b></td><td class="num"><b>${races.length}</b></td></tr></tbody></table>`;
 
   // per typ
   const T = {};
-  yr.forEach(t => { const o = T[t.type] ||= {n:0, pl:0, dn:0}; o.n++; o.pl += +t.hours||0; if(t.done) o.dn += +t.hours||0; });
+  yr.forEach(x => { const o = T[x.type] ||= {n:0, pl:0, dn:0}; o.n++; o.pl += +x.hours||0; if(x.done) o.dn += +x.hours||0; });
   const rows = Object.entries(T).sort((a,b) => b[1].pl - a[1].pl);
-  $('#typetable').innerHTML = rows.length ? `<table><thead><tr><th>Typ</th><th class="num">Pass</th><th class="num">Planerat</th><th class="num">Genomfört</th><th>Andel klart</th></tr></thead><tbody>
+  $('#typetable').innerHTML = rows.length ? `<table><thead><tr><th>${t('ov.type')}</th><th class="num">${t('ov.sessions')}</th><th class="num">${t('ov.planned')}</th><th class="num">${t('ov.done')}</th><th>${t('ov.shareDone')}</th></tr></thead><tbody>
     ${rows.map(([k,o]) => `<tr><td>${esc(k)}</td><td class="num">${o.n}</td><td class="num">${num(o.pl)} h</td><td class="num">${num(o.dn)} h</td>
       <td><div class="pbar" title="${o.pl?Math.round(o.dn/o.pl*100):0} %"><i style="width:${o.pl?o.dn/o.pl*100:0}%"></i></div></td></tr>`).join('')}</tbody></table>`
-    : `<div class="empty-note">Inga träningspass inlagda än.</div>`;
+    : `<div class="empty-note">${t('ov.noTrainings')}</div>`;
 
   // kommande
   const from = inYear(today) ? today : `${YEAR}-01-01`;
   const up = act.filter(c => (c.end||c.date) >= from).sort((a,b) => a.date.localeCompare(b.date)).slice(0,8);
-  $('#upcoming').innerHTML = up.length ? `<table><tbody>${up.map(c => `<tr data-c="${c.id}"><td style="white-space:nowrap">${dateRange(c)}</td><td><span class="tag ${CT[c.type]?.cls}"><i></i></span> ${esc(c.name)}</td><td><span class="badge ${c.status==='Anmäld'?'anm':''}">${esc(c.status)}</span></td></tr>`).join('')}</tbody></table>`
-    : `<div class="empty-note">Inga kommande tävlingar.</div>`;
+  $('#upcoming').innerHTML = up.length ? `<table><tbody>${up.map(c => `<tr data-c="${c.id}"><td style="white-space:nowrap">${dateRange(c)}</td><td><span class="tag ${CT[c.type]?.cls}"><i></i></span> ${esc(c.name)}</td><td><span class="badge ${c.status==='Anmäld'?'anm':''}">${esc(st(c.status))}</span></td></tr>`).join('')}</tbody></table>`
+    : `<div class="empty-note">${t('ov.noUpcoming')}</div>`;
 }
 
 /* ---------- inställningar ---------- */
@@ -832,7 +850,7 @@ $('#fset').onsubmit = e => {
   const f = e.target, types = f.types.value.split('\n').map(s => s.trim()).filter(Boolean);
   S.settings.weeklyTarget = +f.weeklyTarget.value || 0;
   if(types.length) S.settings.types = types;
-  save(); $('#setmsg').textContent = 'Sparat.';
+  save(); $('#setmsg').textContent = t('set.saved');
 };
 $('#exp').onclick = () => {
   const a = document.createElement('a');
@@ -845,15 +863,15 @@ $('#imp').onchange = async e => {
     const d = JSON.parse(await file.text());
     const src = d.plan || d;
     if(!Array.isArray(src.comps) || !Array.isArray(src.trainings)) throw 0;
-    if(!confirm(`Ersätta nuvarande data med ${src.comps.length} tävlingar och ${src.trainings.length} pass från filen?`)) return;
+    if(!confirm(t('set.confirmImport', {comps:src.comps.length, trainings:src.trainings.length}))) return;
     const p = d.plan || d;
     S = fromPlan(p, S.ui);
     save();
-  }catch(err){ alert('Kunde inte läsa filen.'); }
+  }catch(err){ alert(t('set.importFailed')); }
   e.target.value = '';
 };
 $('#wipe').onclick = () => {
-  if(confirm('Ta bort alla tävlingar och träningspass? Exportera gärna en backup först.')){ S = fromPlan(null, S.ui); save(); }
+  if(confirm(t('set.confirmWipe'))){ S = fromPlan(null, S.ui); save(); }
 };
 
 /* ---------- render ---------- */
@@ -870,6 +888,15 @@ function render(){
   if(v==='traning') renderTrain();
   if(v==='installningar') renderSettings();
 }
+// Switching language re-renders in place, so a pending save is not lost.
+I18N.initPickers();
+I18N.apply();
+I18N.onChange(() => {
+  localize(); renderWeekdays();
+  ['#recmsg','#setmsg'].forEach(q => $(q).textContent = '');
+  if($('#syncstatus').textContent) setStatus(dirty || pushing ? t('sync.saving') : savedText());
+  render();
+});
 render();
 save.last = JSON.stringify(planOf(S));
 pull();
