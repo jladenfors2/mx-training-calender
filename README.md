@@ -73,3 +73,13 @@ Med en volym på `/data` och tom `DATA_DIR`:
 - `/data/backups/plan-ÅÅÅÅ-MM-DD.json` är en kopia per dag. Varje sparning skriver över dagens kopia, så den innehåller dagens senaste läge. Gamla kopior rensas inte automatiskt.
 
 För att komma åt filerna, kör `railway ssh` med [Railway CLI](https://docs.railway.com/guides/cli) och titta i `/data`. Enklast för en egen backup är annars **Inställningar → Exportera** i appen, och **Importera fil** på samma ställe läser in en kopia igen.
+
+Vid start loggar servern också vilken plan som laddades (version, antal tävlingar och pass), så det syns direkt i Railway-loggen att planen finns kvar efter en deploy. Skulle `plan.json` ändå gå sönder används senaste dagskopian i `backups/`.
+
+## Tester
+
+```bash
+npm test
+```
+
+Testerna kontrollerar att planen sparas och läses rätt, och startar om servern mot samma mapp för att se att alla ändringar finns kvar.
