@@ -2,7 +2,7 @@ import express from "express";
 import { createHmac, randomBytes, timingSafeEqual } from "crypto";
 import { existsSync, readFileSync } from "fs";
 import path from "path";
-import { fileURLToPath } from "url";
+import { fileURLToPath, pathToFileURL } from "url";
 import { createStore } from "./store.js";
 
 function loadEnvFile() {
@@ -105,6 +105,15 @@ function requireAdminApi(req, res, next) {
 /* ---------- app ---------- */
 
 const app = express();
+app.disable("x-powered-by");
+app.use((_req, res, next) => {
+  res.set({
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "same-origin",
+  });
+  next();
+});
 app.use(express.json({ limit: "5mb" }));
 app.use(express.urlencoded({ extended: false }));
 
@@ -159,19 +168,37 @@ app.get(["/kalender", "/kalender/"], (_req, res) => {
   res.sendFile(path.join(PUBLIC_DIR, "index.html"));
 });
 
-const HIDDEN_STATUSES = new Set(["Idé", "Struken"]);
+// Bara tävlingar med de här statusarna visas publikt. Idé, Struken och allt
+// okänt (t.ex. en status som läggs till senare) stannar bakom inloggningen.
+const PUBLIC_STATUSES = new Set(["Planerad", "Anmäld", "Genomförd"]);
 
-// Bara det kalendern behöver. Anteckningar, resultat och idéer stannar bakom inloggningen.
+const isObject = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
+const text = (value) => (typeof value === "string" ? value : typeof value === "number" ? String(value) : "");
+
+// Bara det kalendern behöver, med fälten uppräknade ett och ett. Anteckningar,
+// körtider, inställningar och idéer stannar bakom inloggningen.
 function publicPlan(store) {
-  const plan = store.plan || { comps: [], trainings: [] };
+  const plan = isObject(store.plan) ? store.plan : {};
+  const comps = Array.isArray(plan.comps) ? plan.comps : [];
+  const trainings = Array.isArray(plan.trainings) ? plan.trainings : [];
   return {
-    version: store.version,
-    updatedAt: store.updatedAt,
+    version: Number(store.version) || 0,
+    updatedAt: store.updatedAt || null,
     plan: {
-      comps: (plan.comps || [])
-        .filter((c) => !HIDDEN_STATUSES.has(c.status))
-        .map(({ id, name, type, status, date, end, place }) => ({ id, name, type, status, date, end, place })),
-      trainings: (plan.trainings || []).map(({ id, date, type, hours, done }) => ({ id, date, type, hours, done })),
+      comps: comps
+        .filter((c) => isObject(c) && PUBLIC_STATUSES.has(c.status))
+        .map((c) => ({
+          id: text(c.id),
+          name: text(c.name),
+          type: text(c.type),
+          status: c.status,
+          date: text(c.date),
+          end: text(c.end),
+          place: text(c.place),
+        })),
+      trainings: trainings
+        .filter(isObject)
+        .map((t) => ({ id: text(t.id), date: text(t.date), type: text(t.type), hours: Number(t.hours) || 0, done: t.done === true })),
       settings: {},
     },
   };
@@ -212,14 +239,20 @@ app.put("/api/plan", requireAdminApi, async (req, res) => {
   }
 });
 
-app.use(express.static(PUBLIC_DIR, { index: false }));
+// Bara bilderna serveras som statiska filer. index.html och login.html går
+// alltid via routerna ovan, så att inloggningskontrollen inte kan kringgås
+// med t.ex. /%69ndex.html.
+app.use("/img", express.static(path.join(PUBLIC_DIR, "img"), { index: false }));
 
 app.use((err, _req, res, _next) => {
   console.error(err);
   res.status(500).json({ error: "Something went wrong." });
 });
 
-app.listen(PORT, async () => {
+export { app, publicPlan };
+
+const isMain = process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
+if (isMain) app.listen(PORT, async () => {
   console.log(`ADMIN_USER ${ADMIN_USER ? "satt" : "SAKNAS"}, ADMIN_PASSWORD ${ADMIN_PASSWORD ? "satt" : "SAKNAS"}, SESSION_SECRET ${process.env.SESSION_SECRET ? "satt" : "saknas (alla loggas ut vid omstart)"}`);
   console.log(`Lagring: DATA_DIR ${DATA_DIR}, volym ${VOLUME_PATH || "ingen"}, plan i ${planStore.dataFile}, kopior i ${planStore.backupDir}`);
   if (!PERSISTENT) console.warn(`VARNING: ${DATA_DIR} ligger inte på en Railway-volym. Planen försvinner vid nästa deploy.`);

@@ -9,7 +9,7 @@ Säsongsplanering för enduro: tävlingskalender, träningspass och uppföljning
 - **Tävlingar:** SM-deltävlingar, lokala tävlingar, klassikerlopp, andra tävlingar och läger, med status (Idé, Planerad, Anmäld, Genomförd, Struken). Varnar när två tävlingar hamnar samma vecka.
 - **Träningspass:** återkommande pass (t.ex. tisdag och torsdag kväll plus lördag) som kan hoppa över tävlingsdagar. Bocka av pass för pass eller en hel vecka.
 
-Sidan är skyddad med användarnamn och lösenord, utom kalendern: den finns publikt och skrivskyddad på `/kalender`, och den som inte är inloggad hamnar där. Den publika kalendern visar tävlingar och träningspass men inte anteckningar, körtider eller tävlingar med status Idé eller Struken.
+Sidan är skyddad med användarnamn och lösenord, utom kalendern: den finns publikt och skrivskyddad på `/kalender`, och den som inte är inloggad hamnar där. Den publika kalendern visar tävlingar och träningspass men inte anteckningar, körtider eller inställningar. Bara tävlingar med status Planerad, Anmäld eller Genomförd visas, så Idé, Struken och eventuella nya statusar stannar bakom inloggningen. Allt som ändrar planen kräver inloggning.
 
 ## Lagring
 
@@ -27,6 +27,12 @@ npm start
 ```
 
 Öppna [http://localhost:3000](http://localhost:3000).
+
+Tester (bland annat att skrivningar kräver inloggning och att den publika kalendern inte läcker privata fält):
+
+```bash
+npm test
+```
 
 ## Railway
 
