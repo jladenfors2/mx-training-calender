@@ -31,3 +31,13 @@ npm start
 ## Railway
 
 Bygger med `Dockerfile` enligt `railway.json`. Sätt `ADMIN_USER`, `ADMIN_PASSWORD` och `SESSION_SECRET` som hemliga miljövariabler. Lägg till en volym, t.ex. monterad på `/data`, annars försvinner planen vid varje ny deploy. Servern använder volymen automatiskt (via `RAILWAY_VOLUME_MOUNT_PATH`), och `DATA_DIR` behöver bara sättas om du vill peka någon annanstans. Saknas volym visar sidan en röd varning och loggen säger det vid start.
+
+Vid start loggar servern vilken `DATA_DIR` och volym den använder och vilken plan som laddades (version, antal tävlingar och pass), så det syns direkt i Railway-loggen att planen finns kvar efter en deploy. Planen skrivs till en temporär fil som sedan döps om, så `plan.json` blir aldrig halvskriven. Skulle den ändå gå sönder används senaste dagskopian i `backups/`.
+
+## Tester
+
+```bash
+npm test
+```
+
+Testerna kontrollerar att planen sparas och läses rätt, och startar om servern mot samma mapp för att se att alla ändringar finns kvar.

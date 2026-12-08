@@ -5,3 +5,4 @@ data/plan.json.tmp
 data/backups
 .git
 *.log
+test
