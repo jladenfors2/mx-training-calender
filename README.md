@@ -5,11 +5,12 @@ Säsongsplanering för enduro: tävlingskalender, träningspass och uppföljning
 ## Vad finns
 
 - **Översikt & tid:** planerade och genomförda träningstimmar per månad, jämfört med ett veckomål.
-- **Kalender:** hela året vecka för vecka, med helger och röda dagar markerade. Klicka på en dag för att lägga till tävling eller pass.
+- **Kalender:** din träningskalender, hela året vecka för vecka, med helger och röda dagar markerade. Den visar tävlingar du deltar i och alla dina träningspass. Klicka på en dag för att lägga till tävling eller pass.
+- **Tävlingar:** alla tävlingar och event, även de du inte ska köra. Bocka i *Deltar* för att ta med en tävling i träningskalendern (status Planerad, Anmäld eller Genomförd räknas som deltar; Idé och Struken gör det inte).
 - **Tävlingar:** SM-deltävlingar, lokala tävlingar, klassikerlopp, andra tävlingar och läger, med status (Idé, Planerad, Anmäld, Genomförd, Struken). Varnar när två tävlingar hamnar samma vecka.
 - **Träningspass:** återkommande pass (t.ex. tisdag och torsdag kväll plus lördag) som kan hoppa över tävlingsdagar. Bocka av pass för pass eller en hel vecka.
 
-Sidan är skyddad med användarnamn och lösenord, utom kalendern: den finns publikt och skrivskyddad på `/kalender`, och den som inte är inloggad hamnar där. Den publika kalendern visar tävlingar och träningspass men inte anteckningar, körtider eller inställningar. Bara tävlingar med status Planerad, Anmäld eller Genomförd visas, så Idé, Struken och eventuella nya statusar stannar bakom inloggningen. Allt som ändrar planen kräver inloggning.
+Sidan är skyddad med användarnamn och lösenord, utom kalendern: den finns publikt och skrivskyddad på `/kalender`, och den som inte är inloggad hamnar där. Den publika kalendern är en tävlingskalender: den visar alla tävlingar och event (namn, typ, datum och plats) så att andra ser vad som finns. Den visar inte om du deltar, och inga träningspass, anteckningar, körtider eller inställningar. Allt som ändrar planen kräver inloggning.
 
 ## Lagring
 

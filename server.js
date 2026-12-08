@@ -168,37 +168,31 @@ app.get(["/kalender", "/kalender/"], (_req, res) => {
   res.sendFile(path.join(PUBLIC_DIR, "index.html"));
 });
 
-// Bara tävlingar med de här statusarna visas publikt. Idé, Struken och allt
-// okänt (t.ex. en status som läggs till senare) stannar bakom inloggningen.
-const PUBLIC_STATUSES = new Set(["Planerad", "Anmäld", "Genomförd"]);
-
 const isObject = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
 const text = (value) => (typeof value === "string" ? value : typeof value === "number" ? String(value) : "");
 
-// Bara det kalendern behöver, med fälten uppräknade ett och ett. Anteckningar,
-// körtider, inställningar och idéer stannar bakom inloggningen.
+// Den publika kalendern är en katalog över vilka tävlingar som finns: alla
+// tävlingar, men bara namn, typ, datum och plats. Status (om jag deltar),
+// anteckningar, körtider, träningspass och inställningar hör till den
+// privata träningskalendern och stannar bakom inloggningen.
 function publicPlan(store) {
   const plan = isObject(store.plan) ? store.plan : {};
   const comps = Array.isArray(plan.comps) ? plan.comps : [];
-  const trainings = Array.isArray(plan.trainings) ? plan.trainings : [];
   return {
     version: Number(store.version) || 0,
     updatedAt: store.updatedAt || null,
     plan: {
       comps: comps
-        .filter((c) => isObject(c) && PUBLIC_STATUSES.has(c.status))
+        .filter(isObject)
         .map((c) => ({
           id: text(c.id),
           name: text(c.name),
           type: text(c.type),
-          status: c.status,
           date: text(c.date),
           end: text(c.end),
           place: text(c.place),
         })),
-      trainings: trainings
-        .filter(isObject)
-        .map((t) => ({ id: text(t.id), date: text(t.date), type: text(t.type), hours: Number(t.hours) || 0, done: t.done === true })),
+      trainings: [],
       settings: {},
     },
   };

@@ -132,20 +132,21 @@ test("fel lösenord ger ingen cookie", async () => {
 
 /* ---------- den publika kalendern ---------- */
 
-test("/api/public/plan lämnar inte ut anteckningar, körtider eller inställningar", async () => {
+test("/api/public/plan visar alla tävlingar men inga pass, statusar, anteckningar eller inställningar", async () => {
   const res = await req("/api/public/plan");
   assert.equal(res.status, 200);
   assert.equal(res.headers.get("cache-control"), "no-store");
   const raw = await res.text();
-  for (const secret of ["privat", "kanske", "ont i handleden", "Kom 12:a", "weeklyGoal", "seriesId", "storage", DATA_DIR]) {
+  for (const secret of ["privat", "kanske", "ont i handleden", "Kom 12:a", "Cross", "Anmäld", "Genomförd", "Struken", "Privat", "weeklyGoal", "seriesId", "storage", DATA_DIR]) {
     assert.ok(!raw.includes(secret), `läcker ${secret}`);
   }
   const { version, plan } = JSON.parse(raw);
   assert.equal(version, 3);
   assert.deepEqual(plan.settings, {});
-  assert.deepEqual(plan.comps.map((c) => c.id), ["c1", "c5"]);
-  for (const c of plan.comps) assert.deepEqual(Object.keys(c).sort(), ["date", "end", "id", "name", "place", "status", "type"]);
-  assert.deepEqual(plan.trainings, [{ id: "t1", date: "2027-01-05", type: "Cross", hours: 1.5, done: true }]);
+  // Den publika kalendern är en katalog: alla tävlingar, oavsett om jag deltar.
+  assert.deepEqual(plan.comps.map((c) => c.id), ["c1", "c2", "c3", "c4", "c5"]);
+  for (const c of plan.comps) assert.deepEqual(Object.keys(c).sort(), ["date", "end", "id", "name", "place", "type"]);
+  assert.deepEqual(plan.trainings, []);
 });
 
 test("/api/public/plan klarar en tom plan", async () => {
@@ -175,7 +176,7 @@ test("/api/public/plan tål trasiga poster utan att krascha", async () => {
   const { plan } = JSON.parse(raw);
   assert.equal(plan.comps.length, 1);
   assert.equal(plan.comps[0].name, "");
-  assert.deepEqual(plan.trainings, [{ id: "t1", date: "2027-01-02", type: "Gym", hours: 2, done: false }]);
+  assert.deepEqual(plan.trainings, []);
 });
 
 /* ---------- sidor ---------- */
