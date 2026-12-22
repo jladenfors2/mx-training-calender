@@ -155,6 +155,34 @@ tr.struck td{opacity:.5;text-decoration:line-through}
 details summary{cursor:pointer;color:var(--text2);font-size:13px;margin-top:12px}
 .empty-note{color:var(--text2);padding:20px;text-align:center}
 
+/* Achievements */
+.ach-top{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.ach-top b{font-size:28px;font-weight:650;line-height:1.2;font-variant-numeric:tabular-nums}
+.ach-bar{height:12px;margin:10px 0;border-radius:6px}
+.ach-bar i{border-radius:6px}
+.ach-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;margin-bottom:16px}
+.ach{display:flex;gap:12px;background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--tc);border-radius:12px;padding:14px}
+.ach.mx{--tc:var(--s2)}.ach.enduro{--tc:var(--s1)}
+.ach .ic{font-size:30px;line-height:1.1}
+.ach h3{margin:2px 0 4px;line-height:1.3}
+.ach p{margin:0 0 8px;font-size:13px;color:var(--text2)}
+.ach .legend{gap:8px}
+.ach.locked{background:var(--surface2);border-top-color:var(--line)}
+.ach.locked .ic{filter:grayscale(1);opacity:.45}
+.ach.locked h3{color:var(--text2)}
+#ovach{display:flex;align-items:center;gap:14px;width:100%;text-align:left;margin-bottom:16px;padding:12px 16px;border-radius:12px}
+#ovach .ic{font-size:26px}
+#ovach .g{flex:1;min-width:0}
+#ovach .pbar{margin-top:6px}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:60;width:min(440px,calc(100vw - 24px))}
+#toast .in{display:flex;gap:14px;align-items:center;background:var(--surface);color:var(--text);border:1px solid var(--line);border-left:5px solid var(--s2);border-radius:12px;padding:14px;box-shadow:0 8px 30px rgba(0,0,0,.35);animation:toastin .35s ease-out}
+#toast .ic{font-size:38px;line-height:1}
+#toast .g{flex:1;min-width:0}
+#toast .g b{display:block;font-size:15px;line-height:1.3}
+#toast .g .ghost{padding:4px 0;color:var(--accent)}
+@keyframes toastin{from{transform:translateY(30px);opacity:0}}
+@media (prefers-reduced-motion:reduce){#toast .in{animation:none}}
+
 dialog{border:1px solid var(--line);border-radius:14px;padding:20px;width:min(520px,94vw);background:var(--surface);color:var(--text)}
 dialog::backdrop{background:rgba(0,0,0,.35)}
 dialog h2{margin-bottom:14px}
@@ -174,6 +202,7 @@ dialog h2{margin-bottom:14px}
     <button data-view="kalender" data-i18n="nav.kalender">Kalender</button>
     <button data-view="tavlingar" data-i18n="nav.tavlingar">Tävlingar</button>
     <button data-view="traning" data-i18n="nav.traning">Träningspass</button>
+    <button data-view="utmarkelser" data-i18n="nav.utmarkelser">Utmärkelser</button>
     <button data-view="installningar" data-i18n="nav.installningar">Inställningar</button>
     <button data-view="admin" class="admin-view" data-i18n="nav.admin">Admin</button>
   </nav>
@@ -191,6 +220,7 @@ dialog h2{margin-bottom:14px}
     <h2 data-i18n="ov.title">Översikt 2027</h2>
     <p class="sub" data-i18n="ov.sub"></p>
     <div class="kpis" id="kpis"></div>
+    <button id="ovach"></button>
     <div class="card">
       <div class="toolbar"><h3 style="margin:0" data-i18n="ov.chartTitle"></h3><span class="sp"></span>
         <div class="legend"><span><i style="background:var(--s1)"></i><span data-i18n="ov.planned"></span></span><span><i style="background:var(--s2)"></i><span data-i18n="ov.done"></span></span><span><i class="dash"></i><span data-i18n="ov.goalWeekly"></span></span></div>
@@ -268,6 +298,16 @@ dialog h2{margin-bottom:14px}
     <div id="tlist"></div>
   </section>
 
+  <section id="v-utmarkelser">
+    <h2 id="achtitle"></h2>
+    <p class="sub" data-i18n="ach.sub"></p>
+    <div class="card" id="achprogress"></div>
+    <div class="ach-grid" id="achgrid"></div>
+    <div class="card" id="achraces"></div>
+    <div class="ach-grid" id="achracegrid"></div>
+    <p class="sub" data-i18n="ach.disclaimer"></p>
+  </section>
+
   <section id="v-installningar">
     <h2 data-i18n="set.title"></h2>
     <p class="sub" data-i18n="set.sub"></p>
@@ -299,8 +339,10 @@ dialog h2{margin-bottom:14px}
 
 <dialog id="dlg"></dialog>
 <div id="tip"></div>
+<div id="toast" role="status"></div>
 
 <script src="/i18n.js"></script>
+<script src="/achievements.js"></script>
 <script>
 // /kalender är publik och skrivskyddad: bara kalendern, utan anteckningar.
 const PUBLIC = location.pathname.replace(/\/+$/, '') === '/kalender';
@@ -375,6 +417,7 @@ const savedText = () => lastSaved ? t('sync.savedAt', {when:new Date(lastSaved).
 
 function save(){
   if(PUBLIC){ localStorage.setItem(UIKEY, JSON.stringify(S.ui)); render(); return; }
+  syncAchievements();
   render();
   const plan = JSON.stringify(planOf(S));
   if(plan !== save.last){ save.last = plan; dirty = true; schedulePush(); }
@@ -426,6 +469,8 @@ function apply(d){
   cache(); render();
   lastSaved = d.updatedAt || null;
   setStatus(lastSaved ? savedText() : '');
+  // Sessions can also be ticked off elsewhere, e.g. in the MX Training app.
+  if(syncAchievements()) save();
 }
 async function pull(){
   if(dirty || pushing) return;
@@ -438,7 +483,7 @@ async function pull(){
     if(!PUBLIC && !d.plan && (S.comps.length || S.trainings.length)){ version = d.version || 0; dirty = true; schedulePush(0); return; }
     if(d.storage) $('#storagewarn').style.display = d.storage.persistent ? 'none' : 'block';
     if(d.version !== version || !d.plan) apply(d);
-    else setStatus(t('sync.saved'));
+    else{ setStatus(t('sync.saved')); if(syncAchievements()) save(); }
   }catch(e){ setStatus(t('sync.offline')); }
 }
 document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') pull(); });
@@ -925,6 +970,80 @@ function renderOverview(){
     : `<div class="empty-note">${t('ov.noUpcoming')}</div>`;
 }
 
+/* ---------- achievements ----------
+   Earned ones are saved with the plan, per season, in settings.achievements.
+   The rules are in achievements.js. */
+const ACH = ACHIEVEMENTS;
+const achProgress = () => ACH.progress(S, YEAR);
+const achEarned = () => S.settings.achievements?.[YEAR] || {};
+// Updates the earned achievements and celebrates new ones. True if anything changed.
+function syncAchievements(){
+  if(PUBLIC) return false;
+  const r = ACH.sync(achEarned(), achProgress(), iso(new Date()));
+  if(r.changed) S.settings.achievements = {...S.settings.achievements, [YEAR]:r.earned};
+  if(r.fresh.length) showToast(r.fresh);
+  return r.changed;
+}
+let toastTimer = null;
+function hideToast(){ clearTimeout(toastTimer); $('#toast').innerHTML = ''; }
+function showToast(list){
+  const a = list.at(-1); // LIST is ordered, so this is the highest one when several are unlocked at once
+  $('#toast').innerHTML = `<div class="in"><span class="ic" aria-hidden="true">${a.icon}</span>
+    <div class="g"><span class="legend">${t('ach.new')}${list.length>1 ? ' ' + t('ach.more', {n:list.length-1}) : ''}</span><b>${t(`ach.${a.id}.title`)}</b>
+    <button class="ghost" data-toast="show">${t('ach.show')}</button></div>
+    <button class="ghost" data-toast="close" aria-label="${t('dlg.close')}">✕</button></div>`;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(hideToast, 9000);
+}
+function showAchievements(){ S.ui.view = 'utmarkelser'; save(); scrollTo(0,0); }
+$('#toast').onclick = e => {
+  const a = e.target.dataset.toast; if(!a) return;
+  hideToast();
+  if(a === 'show') showAchievements();
+};
+$('#ovach').onclick = showAchievements;
+// Rounded down, so that 10 % never shows before the 10 % achievement is earned.
+const achPct = p => Math.floor(p.pct + 1e-6);
+// Hours are rounded up, so that something left never shows as 0 h.
+function achLeft(a, p){
+  const n = ACH.left(a, p);
+  if(a.kind === 'race') return n === 1 ? t('ach.raceLeftOne') : t('ach.raceLeft', {n});
+  return a.at ? t('ach.left', {h:num(Math.ceil(n * 10 - 1e-6) / 10)}) : t('ach.firstLeft');
+}
+const achGoal = a => a.kind === 'race' ? (a.at === 1 ? t('ach.raceOne') : t('ach.raceN', {n:a.at})) : a.at ? a.at + ' %' : t('ach.first');
+const achBar = p => `<div class="pbar ach-bar" role="progressbar" aria-label="${t('nav.utmarkelser')}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${achPct(p)}"><i style="width:${p.pct}%"></i></div>`;
+function achNext(p, list){
+  const earned = achEarned(), a = list.find(x => !earned[x.id]);
+  return a ? `${t('ach.next', {title:t(`ach.${a.id}.title`)})} · ${achLeft(a, p)}` : t('ach.allDone');
+}
+const achCount = list => t('ach.count', {n:list.filter(a => achEarned()[a.id]).length, total:list.length});
+function renderOverviewAchievement(){
+  const p = achProgress(), earned = achEarned(), last = ACH.TRAINING.filter(a => earned[a.id]).at(-1);
+  $('#ovach').innerHTML = `<span class="ic" aria-hidden="true">${last ? last.icon : '🏆'}</span>
+    <span class="g"><b>${last ? t(`ach.${last.id}.title`) : t('nav.utmarkelser')}</b><br><span class="legend">${achNext(p, ACH.TRAINING)}</span>${achBar(p)}</span>
+    <span class="legend">${achCount(ACH.LIST)}</span>`;
+}
+function achCard(a, p){
+  const e = achEarned()[a.id];
+  return `<div class="ach ${a.sport} ${e ? '' : 'locked'}"><span class="ic" aria-hidden="true">${a.icon}</span><div>
+    <span class="legend"><b>${achGoal(a)}</b><span>${a.flag} ${a.sport === 'mx' ? 'MX' : 'Enduro'}</span></span>
+    <h3>${t(`ach.${a.id}.title`)}</h3><p>${t(`ach.${a.id}.fact`)}</p>
+    <span class="legend">${e ? '🏆 ' + t('ach.earned', {date:esc(e.at)}) : `🔒 ${t('ach.locked')} · ${achLeft(a, p)}`}</span></div></div>`;
+}
+function renderAchievements(){
+  const p = achProgress();
+  $('#achtitle').textContent = t('ach.title', {year:YEAR});
+  $('#achprogress').innerHTML = `<h3>${t('ach.trainingTitle')}</h3>
+    <div class="ach-top"><b>${achPct(p)} %</b><span>${t('ach.progress', {done:num(p.done), total:num(p.total)})}</span><span class="sp"></span><span class="legend">${achCount(ACH.TRAINING)}</span></div>
+    ${achBar(p)}<div>${achNext(p, ACH.TRAINING)}</div>
+    <div class="legend" style="margin-top:6px">${t('ach.basis', {goal:num(S.settings.weeklyTarget * 52), year:YEAR})}</div>`;
+  $('#achgrid').innerHTML = ACH.TRAINING.map(a => achCard(a, p)).join('');
+  $('#achraces').innerHTML = `<h3>${t('ach.raceTitle')}</h3>
+    <div class="ach-top"><b>${p.races}</b><span>${achNext(p, ACH.RACES)}</span><span class="sp"></span><span class="legend">${achCount(ACH.RACES)}</span></div>
+    <div class="legend" style="margin-top:6px">${t('ach.raceBasis', {n:p.races, year:YEAR})}</div>`;
+  $('#achracegrid').innerHTML = ACH.RACES.map(a => achCard(a, p)).join('');
+}
+
 /* ---------- inställningar ---------- */
 function renderSettings(){
   const f = $('#fset');
@@ -1079,17 +1198,18 @@ $('#admintable').addEventListener('click', e => { const tr = e.target.closest('t
 $('#adminRefresh').onclick = () => { loadAdmin(); if(ADMIN.open) openAdminUser(ADMIN.open); };
 
 /* ---------- render ---------- */
-const BG = {oversikt:0, kalender:3, tavlingar:1, traning:2, installningar:0, admin:0};
+const BG = {oversikt:0, kalender:3, tavlingar:1, traning:2, utmarkelser:1, installningar:0, admin:0};
 function render(){
   if(PUBLIC) S.ui.view = 'kalender';
   document.querySelectorAll('#bg div').forEach((d,i) => d.classList.toggle('on', i===(BG[S.ui.view] ?? 0)));
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.view===S.ui.view));
   document.querySelectorAll('main>section').forEach(s => s.classList.toggle('on', s.id==='v-'+S.ui.view));
   const v = S.ui.view;
-  if(v==='oversikt') renderOverview();
+  if(v==='oversikt'){ renderOverview(); renderOverviewAchievement(); }
   if(v==='kalender') renderCal();
   if(v==='tavlingar') renderComps();
   if(v==='traning') renderTrain();
+  if(v==='utmarkelser') renderAchievements();
   if(v==='installningar') renderSettings();
   if(v==='admin') renderAdmin();
 }

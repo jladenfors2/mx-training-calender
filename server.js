@@ -374,6 +374,11 @@ export function createApp({
     res.sendFile(path.join(PUBLIC_DIR, "i18n.js"));
   });
 
+  // The achievement rules, loaded by index.html. No user data in it.
+  app.get("/achievements.js", (_req, res) => {
+    res.sendFile(path.join(PUBLIC_DIR, "achievements.js"));
+  });
+
   // Only the images are served as static files. index.html and login.html
   // always go through the routes above, so the login check cannot be
   // bypassed with e.g. /%69ndex.html.
