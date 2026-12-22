@@ -57,7 +57,7 @@ button{font:inherit;width:100%;padding:10px;border-radius:8px;border:0;backgroun
   if ((auth.google || auth.apple) && auth.password) show("#or");
   if (!auth.google && !auth.apple && !auth.password) show("#none");
   const params = new URLSearchParams(location.search);
-  const errorKey = { google: "login.errorGoogle", apple: "login.errorApple", denied: "login.errorDenied" }[params.get("error")] || "login.error";
+  const errorKey = { google: "login.errorGoogle", apple: "login.errorApple", denied: "login.errorDenied", wait: "login.errorWait" }[params.get("error")] || "login.error";
   const errorEl = document.querySelector("#login-error");
   if (params.get("error")) {
     errorEl.dataset.i18n = errorKey;

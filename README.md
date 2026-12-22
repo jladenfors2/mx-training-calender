@@ -19,6 +19,8 @@ Flera personer kan använda sidan, var och en med sitt eget Google- eller Apple-
 - **Eget för varje användare:** om du deltar och med vilken status, körtid och anteckning per tävling, alla träningspass, inställningar (veckomål, träningstyper) och egna tävlingar som bara du ser (märkta *bara du*). Inget av det syns för andra användare eller i den publika kalendern.
 - **Admin:** bara administratörer ändrar katalogen. Deras nya tävlingar läggs i den gemensamma kalendern, och ändringar och borttagningar gäller alla. Andra användare kan inte ändra namn, typ, datum eller plats på gemensamma tävlingar, och deras nya tävlingar blir privata. Administratörer är ägarkontot (se nedan) och alla e-postadresser i `ADMIN_EMAIL`.
 
+Lösenordsinloggningen stoppas i en kvart efter tio misslyckade försök från samma adress, eller hundra totalt. Google och Apple påverkas inte.
+
 ### Ägarkontot och planen från före fleranvändarstödet
 
 Planen som fanns innan (i `plan.json`) flyttas vid första starten till ägarkontot: tävlingarna blir den gemensamma katalogen, och status, körtider, anteckningar, pass och inställningar blir ägarens egna. Ingenting försvinner, och `plan.json` lämnas orörd som en extra kopia.
@@ -43,7 +45,7 @@ Under **Inställningar → Konto**, eller i appen MX Training, kan alla utom äg
 iPhone-appen MX Training kan anslutas till ett konto här. Appen visar då kontots tävlingar (de du deltar i) och träningspass i sin kalender, och ett avslutat pass i appen kan läggas till här som genomfört, eller bocka av ett planerat pass samma dag.
 
 - Anslutningen startar i appen, som öppnar `/app/connect` i webbläsaren. Där loggar man in som vanligt, eller skapar ett konto med Google eller Apple, och godkänner. Appen ser aldrig inloggningen eller lösenordet.
-- Appen får en egen nyckel som bara fungerar mot `/api/app/...`. På servern sparas bara nyckelns hash, i `users.json`. Den försvinner när man kopplar från i appen, eller när användaren tas bort.
+- Appen får en egen nyckel som bara fungerar mot `/api/app/...`. På servern sparas bara nyckelns hash, i `users.json`. Den försvinner när man kopplar från i appen, kopplar från alla telefoner under **Inställningar → Anslutna telefoner**, eller när användaren tas bort.
 - Anteckningar, inställningar och andra användares data skickas inte till appen.
 
 Koden finns i `app-api.js`. Inga nya miljövariabler behövs, men `ALLOWED_EMAILS` och Google-lägena *Testing*/*Publish app* gäller även den som ansluter från appen.
@@ -51,6 +53,8 @@ Koden finns i `app-api.js`. Inga nya miljövariabler behövs, men `ALLOWED_EMAIL
 ## Lagring
 
 Planen sparas på servern i `DATA_DIR/plan.json` (standard `data/`), och en kopia per dag läggs i `DATA_DIR/backups/`. Webbläsaren har en lokal kopia så att sidan visas direkt, och ändringar syns på alla enheter där man är inloggad. Ändras planen från två enheter samtidigt vinner den som sparade först, och den andra får ladda om.
+
+En användares plan får vara högst 1 MB. En plan som redan är större går att spara så länge den inte växer.
 
 Under Inställningar finns export och import av JSON, t.ex. för att flytta in data från en tidigare version.
 

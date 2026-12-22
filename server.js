@@ -7,6 +7,7 @@ import { createAppApi } from "./app-api.js";
 import { createAppleAuth } from "./apple.js";
 import { createData } from "./data.js";
 import { createGoogleAuth } from "./google.js";
+import { createLoginLimit } from "./login-limit.js";
 
 function loadEnvFile() {
   const envPath = path.join(path.dirname(fileURLToPath(import.meta.url)), ".env");
@@ -162,6 +163,7 @@ export function createApp({
   const secureCookie = env.NODE_ENV === "production" ? "; Secure" : "";
 
   const data = createData(dataDir, { log });
+  const loginLimit = createLoginLimit();
 
   const isAdminEmail = (email) => Boolean(email) && adminEmails.includes(String(email).toLowerCase());
   const isAdmin = (user) => user.id === "owner" || isAdminEmail(user.email);
@@ -266,10 +268,17 @@ export function createApp({
       log.warn("Inloggning misslyckades: ADMIN_USER eller ADMIN_PASSWORD är inte satt.");
       return res.redirect("/login?error=1");
     }
+    // Checked before the password, so that a blocked guess says nothing about it.
+    if (loginLimit.blocked(req.ip)) {
+      log.warn("Inloggning stoppad: för många misslyckade försök.");
+      return res.redirect("/login?error=wait");
+    }
     if (!safeEqual(user.toLowerCase(), expectedUser.toLowerCase()) || !safeEqual(pass, expectedPass)) {
+      loginLimit.failed(req.ip);
       log.warn("Inloggning misslyckades: fel användarnamn eller lösenord.");
       return res.redirect("/login?error=1");
     }
+    loginLimit.succeeded(req.ip);
     res.setHeader("Set-Cookie", sessionCookie(await data.userForPassword()));
     res.redirect(safeNext(req.body?.next));
   });
@@ -383,6 +392,7 @@ export function createApp({
       res.json(await data.savePlan(req.user, plan, req.body?.version, { admin: req.user.admin }));
     } catch (error) {
       if (error.message === "conflict") return res.status(409).json(error.payload);
+      if (error.message === "too large") return res.status(413).json({ error: "The plan is too large." });
       log.error(error);
       res.status(500).json({ error: "Could not save the plan." });
     }
@@ -402,6 +412,18 @@ export function createApp({
   app.delete("/api/account", requireUserApi, async (req, res) => {
     if (!(await deleteAccount(req.user))) return res.status(403).json({ error: "The owner account cannot be deleted." });
     res.setHeader("Set-Cookie", cookie(COOKIE, null, 0));
+    res.status(204).end();
+  });
+
+  // Phones connected with the MX Training app, and a way to disconnect them all
+  // from here, e.g. when a phone is lost.
+  app.get("/api/account/phones", requireUserApi, async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    res.json({ phones: (req.user.appTokens || []).map((x) => ({ connectedAt: x.createdAt })) });
+  });
+
+  app.delete("/api/account/phones", requireUserApi, async (req, res) => {
+    await data.removeAppTokens(req.user.id);
     res.status(204).end();
   });
 
