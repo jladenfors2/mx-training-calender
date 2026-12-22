@@ -29,7 +29,7 @@
   // at: number of completed races in the season.
   const RACES = [
     {id:'nilsson',       at:1,  icon:'🚦', flag:'🇸🇪', sport:'mx'},
-    {id:'ullevalseter',  at:2,  icon:'⛸️', flag:'🇳🇴', sport:'enduro'},
+    {id:'ullevalseter',  at:2,  icon:'🥾', flag:'🇳🇴', sport:'enduro'},
     {id:'fontanesi',     at:3,  icon:'📝', flag:'🇮🇹', sport:'mx'},
     {id:'andersson',     at:5,  icon:'🔧', flag:'🇸🇪', sport:'mx'},
     {id:'aro',           at:8,  icon:'🥽', flag:'🇫🇮', sport:'enduro'},
