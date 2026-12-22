@@ -186,6 +186,39 @@ export function createData(dataDir, { log = console } = {}) {
     });
   }
 
+  /* ---------- connected apps ----------
+     A phone with MX Training has a random token. Only its hash is kept, on the
+     account, so deleting the account also disconnects its phones. */
+
+  const MAX_APP_TOKENS = 10;
+
+  function addAppToken(userId, hash) {
+    return serial(() =>
+      accounts.update((store) => {
+        const user = (Array.isArray(store.users) ? store.users : []).find((u) => u.id === userId);
+        if (!user) return null;
+        const tokens = Array.isArray(user.appTokens) ? user.appTokens : [];
+        // The oldest is dropped when someone keeps reconnecting.
+        user.appTokens = [...tokens, { hash, createdAt: new Date().toISOString() }].slice(-MAX_APP_TOKENS);
+        return { ...user };
+      }),
+    );
+  }
+
+  async function userForAppToken(hash) {
+    return (await listUsers()).find((u) => Array.isArray(u.appTokens) && u.appTokens.some((x) => x.hash === hash)) || null;
+  }
+
+  function removeAppToken(hash) {
+    return serial(() =>
+      accounts.update((store) => {
+        for (const u of Array.isArray(store.users) ? store.users : []) {
+          if (Array.isArray(u.appTokens)) u.appTokens = u.appTokens.filter((x) => x.hash !== hash);
+        }
+      }),
+    );
+  }
+
   /* ---------- login history (for the admin page) ----------
      lastLogin, lastLoginMethod and loginCount are kept on the account.
      Accounts from before login counting have no loginCount; their count
@@ -367,5 +400,31 @@ export function createData(dataDir, { log = console } = {}) {
     });
   }
 
-  return { migrate, readPublic, mergedPlan, savePlan, getUser, listUsers, userForGoogle, userForPassword, touch, usersOverview, validId, catalogue, legacy, userStore };
+  const takesPart = (comp) => TAKING_PART.has(comp.status);
+
+  /* Adds a session from the app to the user's practices, or ticks off the
+     planned practice `completes`. Returns false if that practice is gone.
+     Nothing changes when the session is already there. */
+  async function addAppSession(userId, { session, date, type, hours, note, completes }) {
+    await migrate();
+    return serial(async () => {
+      const own = await userStore(userId).read();
+      const plan = isObject(own.plan) ? own.plan : {};
+      const trainings = Array.isArray(plan.trainings) ? plan.trainings : [];
+      if (trainings.some((x) => isObject(x) && x.appSession === session)) return true;
+      const planned = completes ? trainings.find((x) => isObject(x) && String(x.id) === completes && !x.done) : null;
+      if (completes && !planned) return false;
+      const next = planned
+        ? trainings.map((x) => (x === planned ? { ...x, type, hours, done: true, note: [x.note, note].filter(Boolean).join("\n"), appSession: session } : x))
+        : [...trainings, { id: `app-${session}`, date, type, hours, done: true, note, appSession: session }];
+      await userStore(userId).update((store) => {
+        store.plan = { entries: {}, comps: [], settings: {}, ...plan, trainings: next };
+        store.version = (Number(store.version) || 0) + 1;
+        store.updatedAt = new Date().toISOString();
+      });
+      return true;
+    });
+  }
+
+  return { takesPart, addAppToken, userForAppToken, removeAppToken, addAppSession, migrate, readPublic, mergedPlan, savePlan, getUser, listUsers, userForGoogle, userForPassword, touch, usersOverview, validId, catalogue, legacy, userStore };
 }
