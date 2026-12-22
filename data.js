@@ -43,6 +43,16 @@ function compId(comp) {
   return isObject(comp) && (typeof comp.id === "string" || typeof comp.id === "number") ? String(comp.id) : "";
 }
 
+// Largest plan one user can save, as JSON. A season is far below this.
+const MAX_PLAN_BYTES = 1024 * 1024;
+
+// A plan that is already larger can still be saved as long as it does not grow.
+function checkSize(plan, before) {
+  const size = (value) => Buffer.byteLength(JSON.stringify(value ?? null));
+  const bytes = size(plan);
+  if (bytes > MAX_PLAN_BYTES && bytes > size(before)) throw new Error("too large");
+}
+
 export function conflictError(payload) {
   const error = new Error("conflict");
   error.payload = payload;
@@ -260,6 +270,15 @@ export function createData(dataDir, { log = console } = {}) {
     );
   }
 
+  // Disconnects all of the user's phones.
+  function removeAppTokens(userId) {
+    return serial(() =>
+      accounts.update((store) => {
+        for (const u of Array.isArray(store.users) ? store.users : []) if (u.id === userId) delete u.appTokens;
+      }),
+    );
+  }
+
   /* ---------- login history (for the admin page) ----------
      lastLogin, lastLoginMethod and loginCount are kept on the account.
      Accounts from before login counting have no loginCount; their count
@@ -422,6 +441,9 @@ export function createData(dataDir, { log = console } = {}) {
       const catalogueChanged = admin && JSON.stringify(nextCatalogue) !== JSON.stringify(catComps);
       if (catalogueChanged && baseCat !== (Number(cat.version) || 0)) throw conflictError(current);
 
+      const nextOwn = { entries, comps: privateComps, trainings: plan.trainings, settings: plan.settings };
+      checkSize(nextOwn, own.plan);
+
       const now = new Date().toISOString();
       if (catalogueChanged) {
         await catalogue.update((store) => {
@@ -431,7 +453,7 @@ export function createData(dataDir, { log = console } = {}) {
         });
       }
       await userStore(user.id).update((store) => {
-        store.plan = { entries, comps: privateComps, trainings: plan.trainings, settings: plan.settings };
+        store.plan = nextOwn;
         store.version = (Number(store.version) || 0) + 1;
         store.updatedAt = now;
       });
@@ -461,8 +483,10 @@ export function createData(dataDir, { log = console } = {}) {
       const next = planned
         ? trainings.map((x) => (x === planned ? { ...x, type, hours, done: true, note: [x.note, note].filter(Boolean).join("\n"), appSession: session } : x))
         : [...trainings, { id: `app-${session}`, date, type, hours, done: true, note, appSession: session }];
+      const nextPlan = { entries: {}, comps: [], settings: {}, ...plan, trainings: next };
+      checkSize(nextPlan, own.plan);
       await userStore(userId).update((store) => {
-        store.plan = { entries: {}, comps: [], settings: {}, ...plan, trainings: next };
+        store.plan = nextPlan;
         store.version = (Number(store.version) || 0) + 1;
         store.updatedAt = new Date().toISOString();
       });
@@ -470,5 +494,5 @@ export function createData(dataDir, { log = console } = {}) {
     });
   }
 
-  return { takesPart, addAppToken, userForAppToken, removeAppToken, addAppSession, migrate, readPublic, mergedPlan, savePlan, getUser, listUsers, userForGoogle, userForApple, userForPassword, deleteAccount, touch, usersOverview, validId, catalogue, legacy, userStore };
+  return { takesPart, addAppToken, userForAppToken, removeAppToken, removeAppTokens, addAppSession, migrate, readPublic, mergedPlan, savePlan, getUser, listUsers, userForGoogle, userForApple, userForPassword, deleteAccount, touch, usersOverview, validId, catalogue, legacy, userStore };
 }

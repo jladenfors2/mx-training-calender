@@ -216,7 +216,13 @@ export function createAppApi({ data, currentUser, clearSession, deleteAccount })
     if (!SESSION_ID.test(session) || !isDate(string(body.date)) || !type || !(hours > 0 && hours <= 24)) {
       return res.status(400).json({ error: "Invalid session." });
     }
-    const added = await data.addAppSession(req.user.id, { session, date: body.date, type, hours, note, completes: string(body.completes) });
+    let added;
+    try {
+      added = await data.addAppSession(req.user.id, { session, date: body.date, type, hours, note, completes: string(body.completes) });
+    } catch (error) {
+      if (error.message === "too large") return res.status(413).json({ error: "The plan is too large." });
+      throw error;
+    }
     if (!added) return res.status(404).json({ error: "No such practice." });
     res.json(await calendar(req.user));
   }));

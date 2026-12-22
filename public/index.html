@@ -326,6 +326,11 @@ dialog h2{margin-bottom:14px}
         <p><label class="btn" style="display:inline-block;color:var(--text);font-size:14px"><span data-i18n="set.import"></span><input type="file" id="imp" accept="application/json,.json" hidden></label></p>
         <p style="margin-top:28px"><button class="danger" id="wipe" data-i18n="set.wipe"></button></p>
       </div>
+      <div class="card" id="phonescard" hidden>
+        <h3 data-i18n="set.phones"></h3>
+        <p class="sub" id="phonesinfo"></p>
+        <p><button class="danger" id="phonesoff" data-i18n="set.phonesOff"></button></p>
+      </div>
       <div class="card" id="accountcard">
         <h3 data-i18n="set.account"></h3>
         <p class="sub" data-i18n="set.deleteInfo"></p>
@@ -445,6 +450,8 @@ async function push(){
       apply(d);
       return;
     }
+    // Trying again would not help until something is removed.
+    if(r.status === 413){ setStatus(t('sync.tooLarge')); return; }
     if(!r.ok) throw new Error(r.status);
     const d = await r.json();
     version = d.version;
@@ -1054,7 +1061,29 @@ function renderSettings(){
   const f = $('#fset');
   f.weeklyTarget.value = S.settings.weeklyTarget;
   f.types.value = S.settings.types.join('\n');
+  loadPhones();
 }
+// Phones connected with the MX Training app. The card is hidden without any.
+async function loadPhones(){
+  if(!ME) return;
+  try{
+    const r = await fetch('/api/account/phones', {cache:'no-store'});
+    if(!r.ok) return;
+    const {phones} = await r.json();
+    $('#phonescard').hidden = !phones.length;
+    if(phones.length) $('#phonesinfo').textContent = t('set.phonesInfo', {n:phones.length, when:when(phones.at(-1).connectedAt)});
+  }catch(e){}
+}
+$('#phonesoff').onclick = async () => {
+  if(!confirm(t('set.confirmPhonesOff'))) return;
+  $('#phonesoff').disabled = true;
+  try{
+    const r = await fetch('/api/account/phones', {method:'DELETE'});
+    if(!r.ok) throw new Error(r.status);
+    await loadPhones();
+  }catch(err){ alert(t('set.phonesFailed')); }
+  $('#phonesoff').disabled = false;
+};
 $('#fset').onsubmit = e => {
   e.preventDefault();
   const f = e.target, types = f.types.value.split('\n').map(s => s.trim()).filter(Boolean);
