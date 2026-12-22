@@ -213,6 +213,7 @@ dialog h2{margin-bottom:14px}
       <label class="chk" style="margin:0"><input type="checkbox" id="onlyWe"> <span data-i18n="cal.onlyWeekend"></span></label>
     </div>
     <div class="toolbar calfilter">
+      <select id="cfPeriod" class="periodsel" style="width:auto" data-i18n-attr="aria-label:period.label"><option value="" data-i18n="period.upcoming"></option><option value="past" data-i18n="period.past"></option></select>
       <select id="cfShow" class="adminonly" style="width:auto" data-i18n-attr="aria-label:cal.filterShow"><option value="" data-i18n="cal.showAll"></option><option value="c" data-i18n="cal.showComps"></option><option value="t" data-i18n="cal.showTrainings"></option></select>
       <select id="cfCt" style="width:auto" data-i18n-attr="aria-label:cal.compType"></select>
       <select id="cfTs" class="adminonly" style="width:auto" data-i18n-attr="aria-label:cal.trainStatus"><option value="" data-i18n="tr.allSessions"></option><option value="open" data-i18n="tr.open"></option><option value="done" data-i18n="tr.done"></option></select>
@@ -249,8 +250,8 @@ dialog h2{margin-bottom:14px}
         <div class="row">
           <label><span data-i18n="train.type"></span><select name="type" class="typesel"></select></label>
           <label><span data-i18n="train.hoursPer"></span><input type="number" name="hours" min="0.25" step="0.25" value="1.5" required></label>
-          <label><span data-i18n="train.from"></span><input type="date" name="from" value="2027-01-01" min="2027-01-01" max="2027-12-31" required></label>
-          <label><span data-i18n="train.to"></span><input type="date" name="to" value="2027-12-31" min="2027-01-01" max="2027-12-31" required></label>
+          <label><span data-i18n="train.from"></span><input type="date" name="from" required></label>
+          <label><span data-i18n="train.to"></span><input type="date" name="to" required></label>
         </div>
         <label class="chk"><input type="checkbox" name="skipComp" checked> <span data-i18n="train.skipComp"></span></label>
         <label class="chk"><input type="checkbox" name="skipHol"> <span data-i18n="train.skipHol"></span></label>
@@ -258,6 +259,7 @@ dialog h2{margin-bottom:14px}
       </form>
     </div>
     <div class="toolbar">
+      <select id="tfPeriod" class="periodsel" style="width:auto" data-i18n-attr="aria-label:period.label"><option value="" data-i18n="period.upcoming"></option><option value="past" data-i18n="period.past"></option></select>
       <select id="tfMonth" style="width:auto"></select>
       <select id="tfStatus" style="width:auto"><option value="" data-i18n="tr.allSessions"></option><option value="open" data-i18n="tr.open"></option><option value="done" data-i18n="tr.done"></option></select>
       <select id="tfType" style="width:auto"></select>
@@ -305,6 +307,7 @@ const PUBLIC = location.pathname.replace(/\/+$/, '') === '/kalender';
 // The logged-in user ({id, name, email, admin}), put in the page by the server.
 let ME = PUBLIC ? null : (window.ME || null);
 if(PUBLIC) document.body.classList.add('public');
+// The season shown in the overview. The calendar and the session list follow today's date, see period().
 const YEAR = 2027,
   // The local copy is per user, so two people on one device never see each other's plan.
   KEY = PUBLIC ? 'enduro-public-2027' : 'enduro-plan-2027:' + (window.ME?.id || ''),
@@ -328,16 +331,16 @@ const DELTAR = new Set(['Planerad','Anmäld','Genomförd']);
 const st = s => { if(!s) return ''; const k = 'status.' + s, v = t(k); return v === k ? s : v; };
 const stOpts = cur => STATUSES.map(s => `<option value="${s}" ${cur===s?'selected':''}>${st(s)}</option>`).join('');
 // Language-dependent lookups, refreshed by localize() when the language changes.
-let MONTHS, MS, DAYS, HOL;
+let MONTHS, MS, DAYS, holidayCache = {};
 function localize(){
   MONTHS = t('months'); MS = t('monthsShort'); DAYS = t('days');
   Object.keys(CT).forEach(k => CT[k].label = t('ct.' + k));
-  HOL = holidays(YEAR);
+  holidayCache = {};
 }
 const DEFAULT = {
   comps: [], trainings: [],
   settings: {weeklyTarget: 6, types: ['Enduro/terräng','Teknik','Bana/MX','Kondition','Styrka','Rörlighet/återhämtning']},
-  ui: {view:'oversikt', onlyWeekend:false, showOther:false, onlyMine:false, tm:'', ts:'', tt:'', ct:'', cShow:'', cCt:'', cTs:'', cTt:''}
+  ui: {view:'oversikt', onlyWeekend:false, showOther:false, onlyMine:false, tm:'', ts:'', tt:'', ct:'', cShow:'', cCt:'', cTs:'', cTt:'', period:''}
 };
 
 /* ---------- lagring ----------
@@ -355,6 +358,7 @@ const planOf = s => ({comps:s.comps, trainings:s.trainings, settings:s.settings}
 function load(){
   let ui = {};
   try{ ui = JSON.parse(localStorage.getItem(UIKEY)) || {}; }catch(e){}
+  ui.period = ''; // always open on today, not on old sessions
   try{ const c = JSON.parse(localStorage.getItem(KEY)); if(c) return fromPlan(c.plan, ui); }catch(e){}
   return fromPlan(null, ui);
 }
@@ -452,6 +456,21 @@ const fmt = s => { const d = parse(s); return I18N.lang === 'en' ? `${MS[d.getMo
 const dayName = s => DAYS[(parse(s).getDay()+6)%7];
 const mondayOf = s => { const d = parse(s); return iso(addDays(d, -((d.getDay()+6)%7))); };
 const inYear = s => s && s.startsWith(YEAR+'-');
+// What the calendar and the session list show, in whole weeks: from today to the
+// end of next year, or (period 'past') from one year ago up to this week.
+function period(){
+  const now = new Date(), y = now.getFullYear(), monday = mondayOf(iso(now));
+  return S.ui.period === 'past'
+    ? {past:true, from:mondayOf(iso(new Date(y-1, now.getMonth(), now.getDate()))), to:iso(addDays(parse(monday), 6))}
+    : {past:false, from:monday, to:`${y+1}-12-31`};
+}
+// min/max for date inputs: one year back to the end of next year, stretched so
+// that an item already outside those limits can still be saved.
+function dateLimits(...dates){
+  const now = new Date(), y = now.getFullYear(), own = dates.filter(Boolean).sort();
+  const min = iso(new Date(y-1, now.getMonth(), now.getDate())), max = `${y+1}-12-31`;
+  return `min="${own[0] < min ? own[0] : min}" max="${own.at(-1) > max ? own.at(-1) : max}"`;
+}
 const active = c => c.status !== 'Struken';
 const deltar = c => DELTAR.has(c.status);
 const isRace = c => c.type !== 'Lager';
@@ -461,6 +480,7 @@ function isoWeek(d){
   const y0 = new Date(Date.UTC(u.getUTCFullYear(),0,1));
   return Math.ceil(((u - y0) / 864e5 + 1) / 7);
 }
+const monthLabel = ym => `${MONTHS[+ym.slice(5)-1]} ${ym.slice(0,4)}`; // '2027-03' -> 'mars 2027'
 const weekOf = s => isoWeek(parse(s));
 function compDays(c){
   const out = []; let d = parse(c.date);
@@ -487,6 +507,11 @@ function holidays(y){
   let a = new Date(y,9,31); while(a.getDay()!==6) a = addDays(a,1); add(a,t('hol.allSaints'));
   add(new Date(y,11,24),t('hol.christmasEve')); add(new Date(y,11,25),t('hol.christmas')); add(new Date(y,11,26),t('hol.boxingDay')); add(new Date(y,11,31),t('hol.newYearsEve'));
   return H;
+}
+// Name of the public holiday on an ISO date, if any.
+function holidayOf(k){
+  const y = +k.slice(0,4);
+  return (holidayCache[y] ||= holidays(y))[k];
 }
 localize();
 
@@ -526,6 +551,7 @@ function calFilter(){
 }
 function renderCalFilters(){
   const u = calUi();
+  $('#cfPeriod').value = u.period;
   $('#cfShow').value = u.cShow;
   $('#cfCt').innerHTML = `<option value="">${t('cal.allCompTypes')}</option>` + Object.entries(CT).map(([k,v]) => `<option value="${k}" ${u.cCt===k?'selected':''}>${v.label}</option>`).join('');
   const types = [...new Set([...S.settings.types, ...S.trainings.map(x => x.type)])].filter(Boolean);
@@ -544,17 +570,19 @@ function renderCal(){
   $('#callegend').innerHTML = Object.values(CT).map(c => `<span class="${c.cls}"><i class="sw"></i>${c.label}</span>`).join('') +
     (PUBLIC ? '' : `<span><i style="border:1px dashed var(--text2)"></i>${t('cal.legendTraining')}</span>`) + `<span style="color:var(--red)">${t('cal.legendHoliday')}</span>`;
   let h = `<div class="ch">${t('cal.week')}</div>` + (wk ? DAYS.slice(5) : DAYS).map((d,i) => `<div class="ch ${(wk||i>=5)?'we':''}">${d}</div>`).join('') + (PUBLIC ? '' : `<div class="ch" style="text-align:right">${t('cal.training')}</div>`);
-  let mon = parse(YEAR+'-01-01'); while(mon.getDay()!==1) mon = addDays(mon,-1);
-  const last = parse(YEAR+'-12-31'); let lm = null;
-  for(; mon <= last; mon = addDays(mon,7)){
-    let ref = addDays(mon, wk ? 5 : 3); if(ref.getFullYear()!==YEAR) ref = parse(YEAR+(ref.getFullYear()<YEAR?'-01-01':'-12-31'));
+  const {past, from, to} = period(), weeks = [];
+  for(let d = parse(from); iso(d) <= to; d = addDays(d,7)) weeks.push(d);
+  if(past) weeks.reverse(); // latest week first
+  let lm = null;
+  for(const mon of weeks){
+    let ref = addDays(mon, wk ? 5 : 3); if(iso(ref) > to) ref = parse(to);
     const key = ref.getFullYear()*100 + ref.getMonth();
-    if(key !== lm){ lm = key; h += `<div class="cm">${MONTHS[ref.getMonth()]}</div>`; }
+    if(key !== lm){ lm = key; h += `<div class="cm">${MONTHS[ref.getMonth()]} ${ref.getFullYear()}</div>`; }
     let pl = 0, dn = 0;
     for(let i=0;i<7;i++) (idx[iso(addDays(mon,i))]||[]).forEach(e => { if(e.k==='t' && (S.ui.cTt==='' || e.x.type===S.ui.cTt)){ pl += +e.x.hours||0; if(e.x.done) dn += +e.x.hours||0; } });
     h += `<div class="wn">${t('weekShort', {n:isoWeek(mon)})}</div>`;
     for(let i = wk?5:0; i<7; i++){
-      const d = addDays(mon,i), k = iso(d), out = d.getFullYear()!==YEAR, hol = HOL[k];
+      const d = addDays(mon,i), k = iso(d), out = k > to, hol = holidayOf(k);
       const items = (idx[k]||[]).filter(keep).sort((a,b) => a.k===b.k ? 0 : a.k==='c' ? -1 : 1);
       const first = d.getDate()===1 || i===(wk?5:0);
       h += `<div class="day ${i>=5?'we':''} ${out?'out':''} ${hol?'hol':''} ${k===today?'today':''}" data-date="${k}">
@@ -568,6 +596,7 @@ function renderCal(){
 $('#onlyWe').onchange = e => { S.ui.onlyWeekend = e.target.checked; save(); };
 $('#showOther').onchange = e => { S.ui.showOther = e.target.checked; save(); };
 [['#cfShow','cShow'],['#cfCt','cCt'],['#cfTs','cTs'],['#cfTt','cTt']].forEach(([q,k]) => $(q).onchange = e => { S.ui[k] = e.target.value; save(); });
+document.querySelectorAll('.periodsel').forEach(el => el.onchange = e => { S.ui.period = e.target.value; S.ui.tm = ''; save(); });
 $('#cfReset').onclick = () => { Object.assign(S.ui, {cShow:'', cCt:'', cTs:'', cTt:''}); save(); };
 $('#cal').addEventListener('click', ev => {
   if(ev.target.closest('[data-c],[data-t]')) return;
@@ -621,8 +650,8 @@ function compFormHTML(c, isNew, withSeg){
     <label>${t('dlg.status')}<select name="status">${stOpts(c.status)}</select></label>
   </div>
   <div class="row">
-    <label>${t('dlg.from')}<input type="date" name="date" required ${dis} min="${YEAR}-01-01" max="${YEAR}-12-31" value="${c.date||''}"></label>
-    <label>${t('dlg.toMulti')}<input type="date" name="end" ${dis} min="${YEAR}-01-01" max="${YEAR}-12-31" value="${c.end||''}"></label>
+    <label>${t('dlg.from')}<input type="date" name="date" required ${dis} ${dateLimits(c.date, c.end)} value="${c.date||''}"></label>
+    <label>${t('dlg.toMulti')}<input type="date" name="end" ${dis} ${dateLimits(c.date, c.end)} value="${c.end||''}"></label>
   </div>
   <div class="row">
     <label>${t('dlg.place')}<input name="place" ${dis} value="${esc(c.place)}"></label>
@@ -636,7 +665,7 @@ function trainFormHTML(tr, isNew, withSeg){
   const open = series.filter(x => !x.done && x.date >= tr.date).length;
   return `<form>${withSeg?seg('t'):''}<h2>${t(isNew?'dlg.newTraining':'dlg.editTraining')}</h2>
   <div class="row">
-    <label>${t('dlg.date')}<input type="date" name="date" required min="${YEAR}-01-01" max="${YEAR}-12-31" value="${tr.date||''}"></label>
+    <label>${t('dlg.date')}<input type="date" name="date" required ${dateLimits(tr.date)} value="${tr.date||''}"></label>
     <label>${t('dlg.type')}<select name="type">${typeOpts(tr.type)}</select></label>
     <label>${t('dlg.hours')}<input type="number" name="hours" required min="0" step="0.25" value="${tr.hours ?? 1.5}"></label>
   </div>
@@ -685,11 +714,12 @@ document.addEventListener('click', ev => {
 });
 // Från tävlingslistan läggs nya tävlingar in i katalogen (Idé). Bocka i Deltar
 // för att ta med dem i träningskalendern. Från kalendern blir de Planerad.
-$('#addComp').onclick = () => openAdd(`${YEAR}-05-01`, 'c', 'Idé');
-$('#addTrain').onclick = () => {
-  const today = iso(new Date());
-  openAdd(inYear(today) ? today : `${YEAR}-01-04`, 't');
+$('#addComp').onclick = () => {
+  // Suggest the next 1 May, in the middle of the season.
+  const now = new Date(), may = `${now.getFullYear()}-05-01`;
+  openAdd(may >= iso(now) ? may : `${now.getFullYear()+1}-05-01`, 'c', 'Idé');
 };
+$('#addTrain').onclick = () => openAdd(iso(new Date()), 't');
 
 /* ---------- tävlingar ---------- */
 function renderComps(){
@@ -708,11 +738,11 @@ function renderComps(){
   if(!list.length){ $('#comptable').innerHTML = `<tr><td class="empty-note">${t('comps.empty')}</td></tr>`; return; }
   const sortedRaces = races.slice().sort((a,b) => a.date.localeCompare(b.date));
   let h = `<thead><tr><th>${t('comps.colJoin')}</th><th>${t('comps.colDate')}</th><th>${t('comps.colWeek')}</th><th>${t('comps.colName')}</th><th>${t('comps.colType')}</th><th>${t('comps.colPlace')}</th><th>${t('comps.colStatus')}</th><th class="num">${t('comps.colHours')}</th><th class="num">${t('comps.colGap')}</th></tr></thead><tbody>`;
-  let lm = -1;
+  let lm = '';
   for(const c of list){
-    const m = parse(c.date).getMonth();
-    if(m !== lm){ lm = m; h += `<tr class="mrow"><td colspan="9">${MONTHS[m]}</td></tr>`; }
-    const clash = deltar(c) && act.filter(o => o!==c && weekOf(o.date)===weekOf(c.date)).map(o => o.name);
+    const m = c.date.slice(0,7);
+    if(m !== lm){ lm = m; h += `<tr class="mrow"><td colspan="9">${monthLabel(m)}</td></tr>`; }
+    const clash = deltar(c) && act.filter(o => o!==c && mondayOf(o.date)===mondayOf(c.date)).map(o => o.name);
     let gap = '';
     if(deltar(c) && isRace(c)){
       const i = sortedRaces.indexOf(c);
@@ -720,7 +750,7 @@ function renderComps(){
     }
     h += `<tr data-c="${c.id}" class="${!active(c)?'struck':deltar(c)?'':'other'}">
       <td class="dl"><input type="checkbox" data-deltar="${c.id}" ${deltar(c)?'checked':''} aria-label="${t('comps.colJoin')}" title="${t('comps.colJoin')}"></td>
-      <td style="white-space:nowrap">${dayName(c.date)} ${dateRange(c)}${HOL[c.date]?` <span class="warn" style="color:var(--red)">${HOL[c.date]}</span>`:''}</td>
+      <td style="white-space:nowrap">${dayName(c.date)} ${dateRange(c)}${holidayOf(c.date)?` <span class="warn" style="color:var(--red)">${holidayOf(c.date)}</span>`:''}</td>
       <td>${weekOf(c.date)}</td>
       <td><b>${esc(c.name)}</b>${c.private ? ` <span class="legend">(${t('comps.private')})</span>` : ''}${clash && clash.length ? `<div class="warn">${t('comps.sameWeek', {names:esc(clash.join(', '))})}</div>` : ''}${c.note?`<div class="legend">${esc(c.note)}</div>`:''}</td>
       <td><span class="tag ${CT[c.type]?.cls}"><i></i>${CT[c.type]?.label||''}</span></td>
@@ -749,6 +779,13 @@ function renderWeekdays(){
   $('#wdboxes').innerHTML = [1,2,3,4,5,6,0].map((v,i) => `<label><input type="checkbox" name="wd" value="${v}" ${on.has(String(v))?'checked':''}>${DAYS[i]}</label>`).join('');
 }
 renderWeekdays();
+// Suggest from today to the end of next year.
+['from','to'].forEach(name => {
+  const el = $('#frec')[name], now = new Date();
+  el.min = iso(new Date(now.getFullYear()-1, now.getMonth(), now.getDate()));
+  el.max = `${now.getFullYear()+1}-12-31`;
+  el.value = name === 'from' ? iso(now) : el.max;
+});
 $('#frec').onsubmit = e => {
   e.preventDefault();
   const fd = new FormData(e.target), wds = fd.getAll('wd').map(Number);
@@ -758,9 +795,9 @@ $('#frec').onsubmit = e => {
   const seriesId = uid(); let n = 0;
   for(let d = from; d <= to; d = addDays(d,1)){
     const k = iso(d);
-    if(!wds.includes(d.getDay()) || !inYear(k)) continue;
+    if(!wds.includes(d.getDay())) continue;
     if(fd.get('skipComp') && busy.has(k)) continue;
-    if(fd.get('skipHol') && HOL[k]) continue;
+    if(fd.get('skipHol') && holidayOf(k)) continue;
     S.trainings.push({id:uid(), seriesId, date:k, type:fd.get('type'), hours:+fd.get('hours'), done:false, note:''}); n++;
   }
   save();
@@ -768,17 +805,23 @@ $('#frec').onsubmit = e => {
 };
 function renderTrain(){
   document.querySelectorAll('.typesel').forEach(s => { const v = s.value; s.innerHTML = typeOpts(); if(v) s.value = v; });
-  $('#tfMonth').innerHTML = `<option value="">${t('train.wholeYear')}</option>` + MONTHS.map((m,i) => `<option value="${i}" ${S.ui.tm===String(i)?'selected':''}>${m[0].toUpperCase()+m.slice(1)}</option>`).join('');
+  const {past, from, to} = period();
+  $('#tfPeriod').value = S.ui.period;
+  const months = [];
+  for(let d = parse(from.slice(0,7)+'-01'); iso(d) <= to; d = new Date(d.getFullYear(), d.getMonth()+1, 1)) months.push(iso(d).slice(0,7));
+  if(past) months.reverse();
+  if(!months.includes(S.ui.tm)) S.ui.tm = '';
+  $('#tfMonth').innerHTML = `<option value="">${t('train.allMonths')}</option>` + months.map(m => `<option value="${m}" ${S.ui.tm===m?'selected':''}>${monthLabel(m)[0].toUpperCase()+monthLabel(m).slice(1)}</option>`).join('');
   $('#tfStatus').value = S.ui.ts;
   const types = [...new Set([...S.settings.types, ...S.trainings.map(x => x.type)])];
   $('#tfType').innerHTML = `<option value="">${t('train.allTypes')}</option>` + types.map(x => `<option ${S.ui.tt===x?'selected':''}>${esc(x)}</option>`).join('');
 
   const list = S.trainings.filter(x =>
-    inYear(x.date) &&
-    (S.ui.tm==='' || parse(x.date).getMonth()===+S.ui.tm) &&
+    x.date >= from && x.date <= to &&
+    (S.ui.tm==='' || x.date.startsWith(S.ui.tm)) &&
     (S.ui.ts==='' || (S.ui.ts==='done') === !!x.done) &&
     (S.ui.tt==='' || x.type===S.ui.tt)
-  ).sort((a,b) => a.date.localeCompare(b.date));
+  ).sort((a,b) => past ? b.date.localeCompare(a.date) : a.date.localeCompare(b.date));
   const pl = list.reduce((s,x) => s + (+x.hours||0), 0), dn = list.filter(x=>x.done).reduce((s,x) => s + (+x.hours||0), 0);
   $('#tsum').innerHTML = t('train.sum', {n:list.length, done:num(dn), total:num(pl)});
   if(!list.length){ $('#tlist').innerHTML = `<div class="card empty-note">${t('train.empty')}</div>`; return; }
@@ -788,12 +831,12 @@ function renderTrain(){
   $('#tlist').innerHTML = Object.entries(groups).map(([mon, ts]) => {
     const p = ts.reduce((s,x) => s + (+x.hours||0), 0), d = ts.filter(x=>x.done).reduce((s,x) => s + (+x.hours||0), 0);
     const comps = [...new Set(Array.from({length:7}, (_,i) => busy[iso(addDays(parse(mon),i))]||[]).flat().filter(e => e.k==='c' && deltar(e.x)).map(e => e.x.name))];
-    return `<div class="wk"><div class="wkh"><b>${t('weekShort', {n:weekOf(mon)})}</b><span>${fmt(mon)} – ${fmt(iso(addDays(parse(mon),6)))}</span>
+    return `<div class="wk"><div class="wkh"><b>${t('weekShort', {n:weekOf(mon)})}</b><span>${fmt(mon)} – ${fmt(iso(addDays(parse(mon),6)))} ${addDays(parse(mon),6).getFullYear()}</span>
       ${comps.length?`<span class="legend">🏁 ${esc(comps.join(', '))}</span>`:''}<span class="sp"></span>
       <span>${num(d)} / ${num(p)} h</span>${ts.some(x=>!x.done)?`<button class="ghost" data-weekdone="${mon}">${t('train.weekDone')}</button>`:''}</div>
       ${ts.map(x => `<div class="trow ${x.done?'done':''}">
         <input type="checkbox" data-toggle="${x.id}" ${x.done?'checked':''} aria-label="${t('train.doneLabel')}">
-        <span class="d">${dayName(x.date)} ${fmt(x.date)}${HOL[x.date]?' <span style="color:var(--red)">●</span>':''}</span>
+        <span class="d">${dayName(x.date)} ${fmt(x.date)}${holidayOf(x.date)?' <span style="color:var(--red)">●</span>':''}</span>
         <span class="ty">${esc(x.type)}</span><span class="h">${num(x.hours)} h</span>
         <span class="nt">${esc(x.note)}</span><button class="ghost" data-t="${x.id}">${t('train.edit')}</button></div>`).join('')}</div>`;
   }).join('');
@@ -877,8 +920,7 @@ function renderOverview(){
     : `<div class="empty-note">${t('ov.noTrainings')}</div>`;
 
   // kommande
-  const from = inYear(today) ? today : `${YEAR}-01-01`;
-  const up = act.filter(c => (c.end||c.date) >= from).sort((a,b) => a.date.localeCompare(b.date)).slice(0,8);
+  const up = S.comps.filter(c => deltar(c) && (c.end||c.date) >= today).sort((a,b) => a.date.localeCompare(b.date)).slice(0,8);
   $('#upcoming').innerHTML = up.length ? `<table><tbody>${up.map(c => `<tr data-c="${c.id}"><td style="white-space:nowrap">${dateRange(c)}</td><td><span class="tag ${CT[c.type]?.cls}"><i></i></span> ${esc(c.name)}</td><td><span class="badge ${c.status==='Anmäld'?'anm':''}">${esc(st(c.status))}</span></td></tr>`).join('')}</tbody></table>`
     : `<div class="empty-note">${t('ov.noUpcoming')}</div>`;
 }
