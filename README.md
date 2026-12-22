@@ -13,7 +13,7 @@ Säsongsplanering för enduro: tävlingskalender, träningspass och uppföljning
 
 ## Användare
 
-Flera personer kan använda sidan, var och en med sitt eget Google-konto (eller, för ägaren, användarnamn och lösenord).
+Flera personer kan använda sidan, var och en med sitt eget Google- eller Apple-konto (eller, för ägaren, användarnamn och lösenord).
 
 - **Gemensamt:** tävlingskatalogen, alltså vilka tävlingar som finns (namn, typ, datum och plats). Den visas publikt och skrivskyddat på `/kalender`, och den som inte är inloggad hamnar där.
 - **Eget för varje användare:** om du deltar och med vilken status, körtid och anteckning per tävling, alla träningspass, inställningar (veckomål, träningstyper) och egna tävlingar som bara du ser (märkta *bara du*). Inget av det syns för andra användare eller i den publika kalendern.
@@ -30,13 +30,19 @@ Planen som fanns innan (i `plan.json`) flyttas vid första starten till ägarkon
 
 Sätt alltså `ADMIN_EMAIL` till din egen Gmail-adress innan du loggar in med Google första gången. (Gjorde du det i efterhand flyttas inloggningen ändå till ägarkontot nästa gång du loggar in.)
 
-Vem som får logga in styrs av `ALLOWED_EMAILS`. Lämna den tom så kan alla med ett Google-konto skapa ett eget konto.
+Vem som får logga in styrs av `ALLOWED_EMAILS`. Lämna den tom så kan alla med ett Google- eller Apple-konto skapa ett eget konto.
+
+Loggar någon in med Apple och samma e-postadress som på ett befintligt Google-konto (eller tvärtom) öppnas samma konto. Den som döljer sin e-postadress hos Apple får ett eget konto.
+
+### Radera sitt konto
+
+Under **Inställningar → Konto**, eller i appen MX Training, kan alla utom ägaren radera sitt konto. Då tas kontot, planen och alla dagskopior bort, anslutna telefoner kopplas från och Apple-inloggningen återkallas.
 
 ## Appen MX Training
 
 iPhone-appen MX Training kan anslutas till ett konto här. Appen visar då kontots tävlingar (de du deltar i) och träningspass i sin kalender, och ett avslutat pass i appen kan läggas till här som genomfört, eller bocka av ett planerat pass samma dag.
 
-- Anslutningen startar i appen, som öppnar `/app/connect` i webbläsaren. Där loggar man in som vanligt, eller skapar ett konto med Google, och godkänner. Appen ser aldrig Google-inloggningen eller lösenordet.
+- Anslutningen startar i appen, som öppnar `/app/connect` i webbläsaren. Där loggar man in som vanligt, eller skapar ett konto med Google eller Apple, och godkänner. Appen ser aldrig inloggningen eller lösenordet.
 - Appen får en egen nyckel som bara fungerar mot `/api/app/...`. På servern sparas bara nyckelns hash, i `users.json`. Den försvinner när man kopplar från i appen, eller när användaren tas bort.
 - Anteckningar, inställningar och andra användares data skickas inte till appen.
 
@@ -109,7 +115,22 @@ Görs en gång i [Google Cloud Console](https://console.cloud.google.com/). Det 
 
 Omdirigerings-URI:n byggs av adressen sidan nås på (Railway skickar med `https`). Om Google svarar `redirect_uri_mismatch` stämmer adressen inte exakt med den du lagt in i steg 4; sätt då `GOOGLE_REDIRECT_URI` till exakt samma adress som i Google.
 
-### 5. Miljövariabler
+### 5. Apple-inloggning
+
+Kräver ett betalt Apple Developer-konto. Apple vill att appar med Google-inloggning också erbjuder ett likvärdigt alternativ. Görs i [Certificates, Identifiers & Profiles](https://developer.apple.com/account/resources/identifiers/list):
+
+1. Under **Identifiers**, öppna appens App ID (`se.ladenfors.mxtraining`), kryssa i **Sign in with Apple** och spara.
+2. Skapa en ny identifierare av typen **Services IDs**, t.ex. `se.ladenfors.mxtraining.planner`. Öppna den, kryssa i **Sign in with Apple** och klicka **Configure**:
+   - **Primary App ID:** appens App ID.
+   - **Domains and Subdomains:** domänen utan `https://`, t.ex. `enduro.up.railway.app`.
+   - **Return URLs:** `https://<din-domän>/auth/apple/callback`.
+3. Under **Keys**, skapa en nyckel med **Sign in with Apple** påslaget och appens App ID valt. Ladda ner `.p8`-filen. Det går bara en gång.
+4. I Railway, sätt `APPLE_CLIENT_ID` (Services ID), `APPLE_TEAM_ID`, `APPLE_KEY_ID` (nyckelns id) och `APPLE_PRIVATE_KEY` (hela innehållet i `.p8`-filen) och deploya.
+5. Öppna `/login`. Knappen **Logga in med Apple** syns nu. Vid start skriver loggen `Apple på`.
+
+Det går inte att testa mot Apple på `localhost`, eftersom Apple kräver en riktig domän.
+
+### 6. Miljövariabler
 
 Sätts under tjänstens **Variables**.
 
@@ -117,8 +138,13 @@ Sätts under tjänstens **Variables**.
 | --- | --- | --- |
 | `GOOGLE_CLIENT_ID` | För Google | OAuth-klientens Client ID (se *Google-inloggning*). |
 | `GOOGLE_CLIENT_SECRET` | För Google | OAuth-klientens Client secret. Ska bara finnas i Railway, aldrig i git. |
+| `APPLE_CLIENT_ID` | För Apple | Services ID (se *Apple-inloggning*). |
+| `APPLE_TEAM_ID` | För Apple | Team ID i Apple Developer-kontot. |
+| `APPLE_KEY_ID` | För Apple | Nyckelns id. |
+| `APPLE_PRIVATE_KEY` | För Apple | Innehållet i `.p8`-filen. Radbrytningar får skrivas som `\n`. Ska bara finnas i Railway, aldrig i git. |
+| `APPLE_REDIRECT_URI` | Nej | Sätt bara om adressen behöver skilja sig från den sidan nås på, t.ex. `https://enduro.up.railway.app/auth/apple/callback`. |
 | `ADMIN_EMAIL` | Rekommenderas | Kommaseparerade Google-adresser som är administratörer och får ändra den gemensamma tävlingskatalogen. Den första adressen tar över planen från före fleranvändarstödet. |
-| `ALLOWED_EMAILS` | Nej | Begränsa vem som får logga in med Google: kommaseparerade adresser och/eller domäner som `@klubben.se`. Tom = alla med ett Google-konto. Administratörer släpps alltid in. |
+| `ALLOWED_EMAILS` | Nej | Begränsa vem som får logga in med Google eller Apple: kommaseparerade adresser och/eller domäner som `@klubben.se`. Tom = alla med ett Google-konto. Administratörer släpps alltid in. |
 | `GOOGLE_REDIRECT_URI` | Nej | Sätt bara om Google klagar på `redirect_uri_mismatch`, t.ex. `https://enduro.up.railway.app/auth/google/callback`. |
 | `ADMIN_USER` | Nej | Användarnamn för ägarkontots lösenordsinloggning. Lämna tom (tillsammans med `ADMIN_PASSWORD`) för att bara använda Google. |
 | `ADMIN_PASSWORD` | Nej | Lösenord för ägarkontot. Ska bara finnas i Railway, aldrig i git. |
@@ -128,17 +154,17 @@ Sätts under tjänstens **Variables**.
 
 Ordningen är: `DATA_DIR` om den är satt, annars volymens sökväg, annars `data/` i appmappen. Vid start loggar servern vilka variabler som är satta och vilken `DATA_DIR` som används, så det går att kontrollera i **Deploy Logs**.
 
-### 6. Var datan ligger
+### 7. Var datan ligger
 
 Med en volym på `/data` och tom `DATA_DIR`:
 
 - `/data/catalogue.json` är den gemensamma tävlingskatalogen.
-- `/data/users.json` är användarkontona (Google-id, e-post, namn).
+- `/data/users.json` är användarkontona (Google- och Apple-id, e-post, namn).
 - `/data/users/<id>/plan.json` är en användares egen plan: deltagande och anteckningar per tävling, egna tävlingar, pass och inställningar. Ägarkontot har id `owner`.
 - `/data/plan.json` är planen från före fleranvändarstödet. Den läses bara vid flytten till ägarkontot och skrivs aldrig mer.
 - Varje fil skrivs först till en temporär fil och byts sedan ut, så en krasch mitt i en sparning förstör inte filen. Bredvid varje fil finns `backups/<namn>-ÅÅÅÅ-MM-DD.json`, en kopia per dag med dagens senaste läge. Gamla kopior rensas inte automatiskt.
 
-För att ta bort en användare, ta bort raden i `users.json` och mappen `users/<id>/`.
+För att ta bort en användare åt någon, ta bort raden i `users.json` och mappen `users/<id>/`. Kontots uppgifter finns då kvar i dagskopiorna av `users.json`. De försvinner när användaren själv raderar kontot.
 
 För att komma åt filerna, kör `railway ssh` med [Railway CLI](https://docs.railway.com/guides/cli) och titta i `/data`. Enklast för en egen backup är annars **Inställningar → Exportera** i appen, och **Importera fil** på samma ställe läser in en kopia igen.
 

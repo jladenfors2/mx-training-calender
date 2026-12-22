@@ -356,12 +356,12 @@ test("Google login is off without a client id and secret", async () => {
   base = `http://127.0.0.1:${server.address().port}`;
   assert.equal((await req("/auth/google")).status, 404);
   const page = await (await req("/login")).text();
-  assert.match(page, /window\.AUTH = \{"google":false,"password":false\}/);
+  assert.match(page, /window\.AUTH = \{"google":false,"apple":false,"password":false\}/);
 });
 
 test("the login page and the app get what they need from the server", async () => {
   await start();
-  assert.match(await (await req("/login")).text(), /window\.AUTH = \{"google":true,"password":true\}/);
+  assert.match(await (await req("/login")).text(), /window\.AUTH = \{"google":true,"apple":false,"password":true\}/);
   const page = await (await req("/", { cookie: await loginAs("anna") })).text();
   assert.match(page, /window\.ME = \{"id":"[0-9a-f]{16}","name":"Anna \\u003c\/script>\\u003cb>","email":"anna@example.com","admin":false\}/);
   assert.ok(!page.includes("Anna </script>"));
@@ -525,7 +525,7 @@ test("every UI string exists in both Swedish and English", async () => {
   const src = await fs.readFile(new URL("../public/i18n.js", import.meta.url), "utf8");
   const window = {};
   new Function("window", "localStorage", "document", src)(window, { getItem() {}, setItem() {} }, { documentElement: { dataset: {} }, querySelectorAll: () => [] });
-  for (const key of ["login.google", "login.errorGoogle", "login.errorDenied", "login.none", "login.or", "comps.private", "dlg.sharedLocked", "dlg.sharedAdmin", "dlg.privateComp"]) {
+  for (const key of ["login.google", "login.apple", "login.errorGoogle", "login.errorApple", "set.delete", "set.deleteInfo", "set.confirmDelete", "login.errorDenied", "login.none", "login.or", "comps.private", "dlg.sharedLocked", "dlg.sharedAdmin", "dlg.privateComp"]) {
     window.I18N.setLang("sv");
     const sv = window.I18N.t(key);
     window.I18N.setLang("en");

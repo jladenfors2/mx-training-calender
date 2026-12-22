@@ -90,9 +90,29 @@ export function createStore(dataDir, { log = console, name = "plan" } = {}) {
     return run;
   }
 
-    async function exists() {
+  // Applies a change to every daily copy too, e.g. to really delete something.
+  function updateBackups(mutator) {
+    const run = queue.then(async () => {
+      for (const f of (await fs.readdir(backupDir)).filter((name) => backupPattern.test(name))) {
+        const file = path.join(backupDir, f);
+        let store;
+        try {
+          store = JSON.parse(await fs.readFile(file, "utf8"));
+        } catch (err) {
+          log.error(`backups/${f} gick inte att läsa (${err.message}) och ändrades inte.`);
+          continue;
+        }
+        mutator(store);
+        await writeAtomic(file, JSON.stringify(store, null, 2));
+      }
+    });
+    queue = run.catch(() => {});
+    return run;
+  }
+
+  async function exists() {
     return fs.access(dataFile).then(() => true, () => false);
   }
 
-  return { dataDir, dataFile, backupDir, read, update, exists };
+  return { dataDir, dataFile, backupDir, read, update, updateBackups, exists };
 }
