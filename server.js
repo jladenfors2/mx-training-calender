@@ -3,6 +3,7 @@ import { createHmac, randomBytes, timingSafeEqual } from "crypto";
 import { existsSync, readFileSync } from "fs";
 import path from "path";
 import { fileURLToPath, pathToFileURL } from "url";
+import { createAppApi } from "./app-api.js";
 import { createData } from "./data.js";
 import { createGoogleAuth } from "./google.js";
 
@@ -345,6 +346,9 @@ export function createApp({
       res.status(500).json({ error: "Could not save the plan." });
     }
   });
+
+  // MX Training, the iPhone app: connecting it and its own small API.
+  app.use(createAppApi({ data, currentUser, clearSession: () => cookie(COOKIE, null, 0) }));
 
   /* ---------- admin: who uses the app and what they have saved (read-only) ---------- */
 

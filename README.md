@@ -31,6 +31,16 @@ Sätt alltså `ADMIN_EMAIL` till din egen Gmail-adress innan du loggar in med Go
 
 Vem som får logga in styrs av `ALLOWED_EMAILS`. Lämna den tom så kan alla med ett Google-konto skapa ett eget konto.
 
+## Appen MX Training
+
+iPhone-appen MX Training kan anslutas till ett konto här. Appen visar då kontots tävlingar (de du deltar i) och träningspass i sin kalender, och ett avslutat pass i appen kan läggas till här som genomfört, eller bocka av ett planerat pass samma dag.
+
+- Anslutningen startar i appen, som öppnar `/app/connect` i webbläsaren. Där loggar man in som vanligt, eller skapar ett konto med Google, och godkänner. Appen ser aldrig Google-inloggningen eller lösenordet.
+- Appen får en egen nyckel som bara fungerar mot `/api/app/...`. På servern sparas bara nyckelns hash, i `users.json`. Den försvinner när man kopplar från i appen, eller när användaren tas bort.
+- Anteckningar, inställningar och andra användares data skickas inte till appen.
+
+Koden finns i `app-api.js`. Inga nya miljövariabler behövs, men `ALLOWED_EMAILS` och Google-lägena *Testing*/*Publish app* gäller även den som ansluter från appen.
+
 ## Lagring
 
 Planen sparas på servern i `DATA_DIR/plan.json` (standard `data/`), och en kopia per dag läggs i `DATA_DIR/backups/`. Webbläsaren har en lokal kopia så att sidan visas direkt, och ändringar syns på alla enheter där man är inloggad. Ändras planen från två enheter samtidigt vinner den som sparade först, och den andra får ladda om.
