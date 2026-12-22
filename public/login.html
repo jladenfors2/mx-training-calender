@@ -18,8 +18,10 @@ input{font:inherit;color:var(--text);background:var(--surface);border:1px solid 
 button{font:inherit;width:100%;padding:10px;border-radius:8px;border:0;background:var(--accent);color:#fff;cursor:pointer;margin-top:4px}
 .error{color:var(--red)}
 .hidden{display:none}
-.google{display:flex;align-items:center;justify-content:center;gap:10px;background:var(--surface);color:var(--text);border:1px solid var(--line);text-decoration:none;border-radius:8px;padding:10px;margin-bottom:14px}
-.google svg{width:18px;height:18px}
+.google,.apple{display:flex;align-items:center;justify-content:center;gap:10px;background:var(--surface);color:var(--text);border:1px solid var(--line);text-decoration:none;border-radius:8px;padding:10px;margin-bottom:14px}
+.google svg,.apple svg{width:18px;height:18px}
+.apple{background:#000;color:#fff;border-color:#000}
+@media (prefers-color-scheme:dark){.apple{background:#fff;color:#000;border-color:#fff}}
 .or{text-align:center;font-size:12px;margin:4px 0 12px}
 .langrow{display:flex;justify-content:flex-end;margin:-8px -8px 4px 0}
 .langrow select{width:auto;margin:0;padding:4px 6px;font-size:12px}
@@ -32,6 +34,7 @@ button{font:inherit;width:100%;padding:10px;border-radius:8px;border:0;backgroun
   <p data-i18n="login.intro">Logga in för att se och ändra säsongsplanen.</p>
   <p id="login-error" class="error hidden"></p>
   <a id="google" class="google hidden" href="/auth/google"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.9 6.1C12.5 13.6 17.8 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.7c4.3-4 6.9-9.9 6.9-17.1z"/><path fill="#FBBC05" d="M10.6 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.1C1 16.6 0 20.2 0 24s1 7.4 2.7 10.7l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.7c-2.1 1.4-4.8 2.3-8.5 2.3-6.2 0-11.5-4.1-13.4-9.9l-7.9 6.1C6.6 42.6 14.6 48 24 48z"/></svg><span data-i18n="login.google">Logga in med Google</span></a>
+  <a id="apple" class="apple hidden" href="/auth/apple"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.05 12.54c-.03-2.85 2.33-4.22 2.43-4.29-1.32-1.93-3.38-2.2-4.12-2.23-1.75-.18-3.42 1.03-4.31 1.03-.89 0-2.26-1.01-3.71-.98-1.91.03-3.67 1.11-4.65 2.82-1.98 3.44-.51 8.53 1.42 11.32.95 1.37 2.07 2.9 3.55 2.85 1.43-.06 1.97-.92 3.69-.92 1.72 0 2.21.92 3.72.89 1.53-.03 2.5-1.39 3.44-2.77 1.08-1.59 1.53-3.13 1.55-3.21-.03-.01-2.98-1.14-3.01-4.51zM14.22 4.17c.78-.95 1.31-2.27 1.17-3.58-1.13.05-2.5.75-3.31 1.7-.73.84-1.36 2.19-1.19 3.48 1.26.1 2.55-.64 3.33-1.6z"/></svg><span data-i18n="login.apple">Logga in med Apple</span></a>
   <p id="or" class="or hidden" data-i18n="login.or">eller med användarnamn och lösenord</p>
   <p id="none" class="hidden" data-i18n="login.none"></p>
   <form id="pwform" method="post" action="/login" class="hidden">
@@ -45,15 +48,16 @@ button{font:inherit;width:100%;padding:10px;border-radius:8px;border:0;backgroun
 <script>
   I18N.initPickers();
   I18N.apply();
-  // window.AUTH ({google, password}) is put in the page by the server.
-  const auth = window.AUTH || { google: false, password: true };
+  // window.AUTH ({google, apple, password}) is put in the page by the server.
+  const auth = window.AUTH || { google: false, apple: false, password: true };
   const show = (sel) => document.querySelector(sel).classList.remove("hidden");
   if (auth.google) show("#google");
+  if (auth.apple) show("#apple");
   if (auth.password) show("#pwform");
-  if (auth.google && auth.password) show("#or");
-  if (!auth.google && !auth.password) show("#none");
+  if ((auth.google || auth.apple) && auth.password) show("#or");
+  if (!auth.google && !auth.apple && !auth.password) show("#none");
   const params = new URLSearchParams(location.search);
-  const errorKey = { google: "login.errorGoogle", denied: "login.errorDenied" }[params.get("error")] || "login.error";
+  const errorKey = { google: "login.errorGoogle", apple: "login.errorApple", denied: "login.errorDenied" }[params.get("error")] || "login.error";
   const errorEl = document.querySelector("#login-error");
   if (params.get("error")) {
     errorEl.dataset.i18n = errorKey;
@@ -63,7 +67,7 @@ button{font:inherit;width:100%;padding:10px;border-radius:8px;border:0;backgroun
   const next = params.get("next");
   if (next && next.startsWith("/") && !next.startsWith("//")) {
     document.querySelector("#next-field").value = next;
-    document.querySelector("#google").href = "/auth/google?next=" + encodeURIComponent(next);
+    for (const name of ["google", "apple"]) document.querySelector("#" + name).href = `/auth/${name}?next=` + encodeURIComponent(next);
   }
 </script>
 </body>

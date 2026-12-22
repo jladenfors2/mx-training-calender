@@ -326,6 +326,11 @@ dialog h2{margin-bottom:14px}
         <p><label class="btn" style="display:inline-block;color:var(--text);font-size:14px"><span data-i18n="set.import"></span><input type="file" id="imp" accept="application/json,.json" hidden></label></p>
         <p style="margin-top:28px"><button class="danger" id="wipe" data-i18n="set.wipe"></button></p>
       </div>
+      <div class="card" id="accountcard">
+        <h3 data-i18n="set.account"></h3>
+        <p class="sub" data-i18n="set.deleteInfo"></p>
+        <p><button class="danger" id="delacc" data-i18n="set.delete"></button></p>
+      </div>
     </div>
   </section>
   <section id="v-admin" class="admin-view">
@@ -1086,6 +1091,19 @@ $('#wipe').onclick = () => {
     const kept = S.comps.filter(shared).map(resetComp);
     S = fromPlan({comps:kept}, S.ui); save();
   }
+};
+
+// The owner account looks after the shared calendar and cannot be deleted.
+$('#accountcard').hidden = !ME || ME.id === 'owner';
+$('#delacc').onclick = async () => {
+  if(!confirm(t('set.confirmDelete'))) return;
+  $('#delacc').disabled = true;
+  try{
+    const r = await fetch('/api/account', {method:'DELETE'});
+    if(!r.ok) throw new Error(r.status);
+    localStorage.removeItem(KEY);
+    location.href = '/login';
+  }catch(err){ $('#delacc').disabled = false; alert(t('set.deleteFailed')); }
 };
 
 /* ---------- admin: users and what they have saved (read-only) ---------- */

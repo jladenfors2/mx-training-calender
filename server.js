@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from "fs";
 import path from "path";
 import { fileURLToPath, pathToFileURL } from "url";
 import { createAppApi } from "./app-api.js";
+import { createAppleAuth } from "./apple.js";
 import { createData } from "./data.js";
 import { createGoogleAuth } from "./google.js";
 
@@ -126,13 +127,27 @@ function withData(html, name, data) {
   return html.replace("<script", () => `<script>window.${name} = ${json};</script>\n<script`);
 }
 
+// Sign in with Apple needs all four variables. A key that cannot be read turns
+// it off instead of stopping the server.
+function appleFromEnv(env, log) {
+  const { APPLE_CLIENT_ID: clientId, APPLE_TEAM_ID: teamId, APPLE_KEY_ID: keyId, APPLE_PRIVATE_KEY: privateKey } = env;
+  if (!clientId || !teamId || !keyId || !privateKey) return null;
+  try {
+    return createAppleAuth({ clientId, teamId, keyId, privateKey });
+  } catch (err) {
+    log.error(`APPLE_PRIVATE_KEY could not be read, so Sign in with Apple is off: ${err.message}`);
+    return null;
+  }
+}
+
 /* Builds the app. Options default to the environment, so `node server.js`
-   needs no code changes; tests pass their own data dir and a fake Google. */
+   needs no code changes; tests pass their own data dir, a fake Google and a fake Apple. */
 export function createApp({
   dataDir = DATA_DIR,
   persistent = PERSISTENT,
   env = process.env,
   google,
+  apple,
   log = console,
 } = {}) {
   const adminUser = env.ADMIN_USER || "";
@@ -142,6 +157,7 @@ export function createApp({
   const allowedEmails = emailList(env.ALLOWED_EMAILS);
   const googleAuth =
     google ?? (env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET ? createGoogleAuth({ clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET }) : null);
+  const appleAuth = apple ?? appleFromEnv(env, log);
   const passwordLogin = Boolean(adminUser && adminPassword);
   const secureCookie = env.NODE_ENV === "production" ? "; Secure" : "";
 
@@ -236,7 +252,7 @@ export function createApp({
 
   app.get("/login", async (req, res) => {
     if (await currentUser(req)) return res.redirect(safeNext(req.query.next));
-    res.type("html").send(withData(pages.login, "AUTH", { google: Boolean(googleAuth), password: passwordLogin }));
+    res.type("html").send(withData(pages.login, "AUTH", { google: Boolean(googleAuth), apple: Boolean(appleAuth), password: passwordLogin }));
   });
 
   // Password login for the owner account (ADMIN_USER/ADMIN_PASSWORD). Optional
@@ -258,46 +274,71 @@ export function createApp({
     res.redirect(safeNext(req.body?.next));
   });
 
-  /* ---------- Google login ---------- */
+  /* ---------- Google and Apple login ---------- */
 
-  const redirectUri = (req) => env.GOOGLE_REDIRECT_URI || `${req.protocol}://${req.get("host")}/auth/google/callback`;
+  const providers = {
+    google: { auth: googleAuth, redirectUri: env.GOOGLE_REDIRECT_URI, userFor: data.userForGoogle },
+    apple: { auth: appleAuth, redirectUri: env.APPLE_REDIRECT_URI, userFor: data.userForApple },
+  };
+  // Apple answers with a POST from its own site, and browsers only send
+  // SameSite=None cookies with that. The cookie is signed and short-lived, and
+  // useless without the matching answer from the provider.
+  const oauthCookie = (name, value, maxAge) => {
+    const text = cookie(OAUTH_COOKIE, value, maxAge, "/auth");
+    return name === "apple" ? `${text.replace("SameSite=Lax", "SameSite=None").replace("; Secure", "")}; Secure` : text;
+  };
 
-  app.get("/auth/google", async (req, res, next) => {
-    if (!googleAuth) return res.status(404).send("Google login is not configured.");
+  async function startLogin(name, req, res) {
+    const { auth, redirectUri } = providers[name];
+    if (!auth) return res.status(404).send(`${name} login is not configured.`);
     try {
-      const uri = redirectUri(req);
-      const { url, checks } = await googleAuth.start({ redirectUri: uri });
-      const pending = { ...checks, uri, next: safeNext(req.query.next), exp: Date.now() + 10 * 60 * 1000 };
-      res.setHeader("Set-Cookie", cookie(OAUTH_COOKIE, pending, 600, "/auth"));
+      const uri = redirectUri || `${req.protocol}://${req.get("host")}/auth/${name}/callback`;
+      const { url, checks } = await auth.start({ redirectUri: uri });
+      const pending = { ...checks, provider: name, uri, next: safeNext(req.query.next), exp: Date.now() + 10 * 60 * 1000 };
+      res.setHeader("Set-Cookie", oauthCookie(name, pending, 600));
       res.redirect(url);
     } catch (err) {
-      log.error(`Google login could not start: ${err.message}`);
-      res.redirect("/login?error=google");
+      log.error(`${name} login could not start: ${err.message}`);
+      res.redirect(`/login?error=${name}`);
     }
-  });
+  }
 
-  app.get("/auth/google/callback", async (req, res) => {
+  // `answer` is what the provider sent back: state and code, or error.
+  async function finishLogin(name, answer, req, res) {
+    const { auth, userFor } = providers[name];
     const pending = unsign(parseCookies(req)[OAUTH_COOKIE]);
-    res.setHeader("Set-Cookie", cookie(OAUTH_COOKIE, null, 0, "/auth"));
-    if (!googleAuth || !pending) return res.redirect("/login?error=google");
-    if (req.query.error) return res.redirect("/login");
+    const clear = oauthCookie(name, null, 0);
+    // 303 so that the browser follows Apple's POST with a GET.
+    const go = (url) => res.redirect(name === "apple" ? 303 : 302, url);
+    res.setHeader("Set-Cookie", clear);
+    if (!auth || !pending || pending.provider !== name) return go(`/login?error=${name}`);
+    if (answer.get("error")) return go(`/login?next=${encodeURIComponent(pending.next)}`);
     try {
       const callbackUrl = new URL(pending.uri);
-      callbackUrl.search = new URL(req.originalUrl, "http://x").search;
-      const claims = await googleAuth.finish({ callbackUrl, checks: pending });
-      if (!claims.sub || !claims.email || !claims.emailVerified) return res.redirect("/login?error=google");
+      callbackUrl.search = answer.toString();
+      const claims = await auth.finish({ callbackUrl, checks: pending });
+      if (!claims.sub || !claims.email || !claims.emailVerified) return go(`/login?error=${name}`);
       if (!isAllowed(claims.email)) {
-        log.warn(`Google login refused for ${claims.email}: not in ALLOWED_EMAILS.`);
-        return res.redirect("/login?error=denied");
+        log.warn(`${name} login refused for ${claims.email}: not in ALLOWED_EMAILS.`);
+        return go("/login?error=denied");
       }
       // The first ADMIN_EMAIL owns the plan from before multi-user support.
-      const user = await data.userForGoogle(claims, { claimsOwner: (email) => email === adminEmails[0] });
-      res.setHeader("Set-Cookie", [cookie(OAUTH_COOKIE, null, 0, "/auth"), sessionCookie(user)]);
-      res.redirect(pending.next);
+      const user = await userFor(claims, { claimsOwner: (email) => email === adminEmails[0] });
+      res.setHeader("Set-Cookie", [clear, sessionCookie(user)]);
+      go(pending.next);
     } catch (err) {
-      log.error(`Google login failed: ${err.message}`);
-      res.redirect("/login?error=google");
+      log.error(`${name} login failed: ${err.message}`);
+      go(`/login?error=${name}`);
     }
+  }
+
+  app.get("/auth/google", (req, res) => startLogin("google", req, res));
+  app.get("/auth/google/callback", (req, res) => finishLogin("google", new URL(req.originalUrl, "http://x").searchParams, req, res));
+  app.get("/auth/apple", (req, res) => startLogin("apple", req, res));
+  app.post("/auth/apple/callback", (req, res) => {
+    const answer = new URLSearchParams();
+    for (const key of ["code", "state", "error"]) if (typeof req.body?.[key] === "string") answer.set(key, req.body[key]);
+    return finishLogin("apple", answer, req, res);
   });
 
   app.post("/logout", (_req, res) => {
@@ -347,8 +388,25 @@ export function createApp({
     }
   });
 
+  // Deletes the account and its data. False for the owner account.
+  async function deleteAccount(user) {
+    const deleted = await data.deleteAccount(user.id);
+    if (!deleted) return false;
+    if (deleted.appleToken && appleAuth) {
+      // Best effort: the account is gone here even if Apple cannot be reached.
+      await appleAuth.revoke(deleted.appleToken).catch((err) => log.error(`Apple login could not be revoked: ${err.message}`));
+    }
+    return true;
+  }
+
+  app.delete("/api/account", requireUserApi, async (req, res) => {
+    if (!(await deleteAccount(req.user))) return res.status(403).json({ error: "The owner account cannot be deleted." });
+    res.setHeader("Set-Cookie", cookie(COOKIE, null, 0));
+    res.status(204).end();
+  });
+
   // MX Training, the iPhone app: connecting it and its own small API.
-  app.use(createAppApi({ data, currentUser, clearSession: () => cookie(COOKIE, null, 0) }));
+  app.use(createAppApi({ data, currentUser, deleteAccount, clearSession: () => cookie(COOKIE, null, 0) }));
 
   /* ---------- admin: who uses the app and what they have saved (read-only) ---------- */
 
@@ -390,7 +448,7 @@ export function createApp({
   });
 
   app.locals.data = data;
-  app.locals.config = { google: Boolean(googleAuth), password: passwordLogin, adminEmails };
+  app.locals.config = { google: Boolean(googleAuth), apple: Boolean(appleAuth), password: passwordLogin, adminEmails };
   return app;
 }
 
@@ -400,8 +458,8 @@ export { app, publicPlan };
 
 const isMain = process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
 if (isMain) app.listen(PORT, async () => {
-  const { google, password, adminEmails } = app.locals.config;
-  console.log(`Inloggning: Google ${google ? "på" : "av (GOOGLE_CLIENT_ID/GOOGLE_CLIENT_SECRET saknas)"}, lösenord ${password ? "på" : "av"}, ADMIN_EMAIL ${adminEmails.length ? "satt" : "saknas"}, SESSION_SECRET ${process.env.SESSION_SECRET ? "satt" : "saknas (alla loggas ut vid omstart)"}`);
+  const { google, apple, password, adminEmails } = app.locals.config;
+  console.log(`Inloggning: Google ${google ? "på" : "av (GOOGLE_CLIENT_ID/GOOGLE_CLIENT_SECRET saknas)"}, Apple ${apple ? "på" : "av"}, lösenord ${password ? "på" : "av"}, ADMIN_EMAIL ${adminEmails.length ? "satt" : "saknas"}, SESSION_SECRET ${process.env.SESSION_SECRET ? "satt" : "saknas (alla loggas ut vid omstart)"}`);
   console.log(`Lagring: DATA_DIR ${DATA_DIR}, volym ${VOLUME_PATH || "ingen"}`);
   if (!PERSISTENT) console.warn(`VARNING: ${DATA_DIR} ligger inte på en Railway-volym. Planen försvinner vid nästa deploy.`);
   try {

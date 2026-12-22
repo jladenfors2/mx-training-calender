@@ -17,7 +17,8 @@ import express from "express";
 
      GET    /api/app/calendar    competitions the user takes part in + practices
      POST   /api/app/trainings   adds a finished session (safe to repeat)
-     DELETE /api/app/token       disconnects this phone                         */
+     DELETE /api/app/token       disconnects this phone
+     DELETE /api/app/account     deletes the account and all its data           */
 
 export const APP_CALLBACK = "mxtraining://connected";
 const CODE_MAX_AGE = 5 * 60 * 1000;
@@ -72,7 +73,7 @@ button.plain{background:none;color:var(--accent);margin-top:6px}
 </style></head><body><main class="card"><h1>${t.title}</h1>${body}</main></body></html>`;
 }
 
-export function createAppApi({ data, currentUser, clearSession }) {
+export function createAppApi({ data, currentUser, clearSession, deleteAccount }) {
   const router = express.Router();
   // Approved codes waiting to be swapped. Kept in memory: a restart only means
   // that someone in the middle of connecting has to try again.
@@ -157,6 +158,11 @@ export function createAppApi({ data, currentUser, clearSession }) {
 
   router.delete("/api/app/token", wrap(requireApp), wrap(async (req, res) => {
     await data.removeAppToken(req.tokenHash);
+    res.status(204).end();
+  }));
+
+  router.delete("/api/app/account", wrap(requireApp), wrap(async (req, res) => {
+    if (!(await deleteAccount(req.user))) return res.status(403).json({ error: "The owner account cannot be deleted." });
     res.status(204).end();
   }));
 

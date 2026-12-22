@@ -1,3 +1,4 @@
+import fs from "fs/promises";
 import path from "path";
 import { randomBytes } from "crypto";
 import { createStore } from "./store.js";
@@ -135,12 +136,19 @@ export function createData(dataDir, { log = console } = {}) {
     });
   }
 
-  /* Finds or creates the account for a Google login.
+  /* Finds or creates the account for a Google or Apple login. Each account keeps
+     the provider's subject id: `sub` for Google and `appleSub` for Apple.
      - The owner account (the migrated single-user plan) is claimed by the first
        login with a verified email that `claimsOwner(email)` accepts (ADMIN_EMAIL).
-     - Otherwise the Google subject id identifies the account, and a new account
-       is created on the first login. */
-  async function userForGoogle({ sub, email, name }, { claimsOwner = () => false } = {}) {
+     - Otherwise the subject id identifies the account.
+     - A first login with one provider and the same verified email as an account
+       from the other one opens that account instead of making a second one.
+     - Otherwise a new account is created. */
+  const userForGoogle = (claims, options) => userForLogin("google", claims, options);
+  const userForApple = (claims, options) => userForLogin("apple", claims, options);
+
+  async function userForLogin(provider, { sub, email, name, refreshToken }, { claimsOwner = () => false } = {}) {
+    const [key, otherKey] = provider === "apple" ? ["appleSub", "sub"] : ["sub", "appleSub"];
     await migrate();
     return serial(() =>
       accounts.update((store) => {
@@ -148,25 +156,33 @@ export function createData(dataDir, { log = console } = {}) {
         const now = new Date().toISOString();
         let owner = store.users.find((u) => u.id === OWNER_ID);
         let user = null;
-        if (email && claimsOwner(email) && !owner?.sub) {
+        if (email && claimsOwner(email) && !owner?.[key]) {
           if (!owner) {
             owner = { id: OWNER_ID, sub: null, email: null, name: "", createdAt: now };
             store.users.push(owner);
           }
           // An account made with this Google login before ADMIN_EMAIL was set
           // loses the login; the owner account (with the old plan) gets it.
-          for (const u of store.users) if (u.sub === sub) u.sub = null;
-          owner.sub = sub;
+          for (const u of store.users) if (u[key] === sub) u[key] = null;
+          owner[key] = sub;
           user = owner;
         } else {
-          user = store.users.find((u) => u.sub === sub);
+          user = store.users.find((u) => u[key] === sub);
+          if (!user && email) {
+            user = store.users.find((u) => u[otherKey] && !u[key] && u.email === email);
+            if (user) user[key] = sub;
+          }
         }
         if (!user) {
-          user = { id: randomBytes(8).toString("hex"), sub, createdAt: now };
+          user = { id: randomBytes(8).toString("hex"), [key]: sub, createdAt: now };
           store.users.push(user);
         }
-        Object.assign(user, { email: email || user.email || null, name: name || user.name || "" });
-        recordLogin(user, "google", now);
+        // With both logins the Google address stays, since Apple's may be a relay address.
+        const newEmail = provider === "apple" && user.sub ? user.email || email : email || user.email;
+        Object.assign(user, { email: newEmail || null, name: name || user.name || "" });
+        // Needed to revoke the Apple login when the account is deleted.
+        if (provider === "apple" && refreshToken) user.appleToken = refreshToken;
+        recordLogin(user, provider, now);
         store.version += 1;
         return { ...user };
       }),
@@ -183,6 +199,31 @@ export function createData(dataDir, { log = console } = {}) {
         store.version += 1;
         return { ...owner };
       });
+    });
+  }
+
+  /* Deletes an account and everything saved for it, including the daily copies.
+     Returns the account as it was, or null if there is none. The owner account
+     cannot be deleted: it holds the login that looks after the shared calendar. */
+  async function deleteAccount(id) {
+    await migrate();
+    if (!validId(id) || id === OWNER_ID) return null;
+    return serial(async () => {
+      const user = await getUser(id);
+      if (!user) return null;
+      const without = (store) => {
+        store.users = (Array.isArray(store.users) ? store.users : []).filter((u) => u?.id !== id);
+      };
+      // The plan first: if something fails, the account is still there to try again.
+      await fs.rm(userStore(id).dataDir, { recursive: true, force: true });
+      plans.delete(id);
+      await accounts.updateBackups(without);
+      await accounts.update((store) => {
+        without(store);
+        store.version += 1;
+      });
+      seenWritten.delete(id);
+      return user;
     });
   }
 
@@ -271,6 +312,7 @@ export function createData(dataDir, { log = console } = {}) {
         name: u.name || "",
         email: u.email || "",
         google: Boolean(u.sub),
+        apple: Boolean(u.appleSub),
         createdAt: u.createdAt || null,
         lastLogin: u.lastLogin || null,
         lastLoginMethod: u.lastLoginMethod || null,
@@ -339,6 +381,7 @@ export function createData(dataDir, { log = console } = {}) {
   async function savePlan(user, plan, baseVersion, { admin = false } = {}) {
     await migrate();
     return serial(async () => {
+      if (!(await getUser(user.id))) throw new Error("The account has been deleted.");
       const [baseCat, baseOwn] = String(baseVersion ?? "").split(".").map((n) => (n === "" ? NaN : Number(n)));
       const cat = await catalogue.read();
       const own = await userStore(user.id).read();
@@ -408,6 +451,7 @@ export function createData(dataDir, { log = console } = {}) {
   async function addAppSession(userId, { session, date, type, hours, note, completes }) {
     await migrate();
     return serial(async () => {
+      if (!(await getUser(userId))) return false;
       const own = await userStore(userId).read();
       const plan = isObject(own.plan) ? own.plan : {};
       const trainings = Array.isArray(plan.trainings) ? plan.trainings : [];
@@ -426,5 +470,5 @@ export function createData(dataDir, { log = console } = {}) {
     });
   }
 
-  return { takesPart, addAppToken, userForAppToken, removeAppToken, addAppSession, migrate, readPublic, mergedPlan, savePlan, getUser, listUsers, userForGoogle, userForPassword, touch, usersOverview, validId, catalogue, legacy, userStore };
+  return { takesPart, addAppToken, userForAppToken, removeAppToken, addAppSession, migrate, readPublic, mergedPlan, savePlan, getUser, listUsers, userForGoogle, userForApple, userForPassword, deleteAccount, touch, usersOverview, validId, catalogue, legacy, userStore };
 }
